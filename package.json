@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "check": "node --check server/index.js && node --check admin.js && node --check dashboard.js && node --check server/currency.js",
+    "check": "node --check server/index.js && node --check server/currency.js && node --check server/smmcoder.js && node --check app.js && node --check admin.js && node --check dashboard.js && node --check free-fire.js && node --check facebook.js && node --check instagram.js && node --check tiktok.js && node --check youtube.js && node --check telegram.js && node --check support-admin.js && node --check drawer.js && node --check real-ads-home.js && node --check service-nav.js && node --check ui-icons.js",
     "test": "node --test"
   },
   "engines": {
