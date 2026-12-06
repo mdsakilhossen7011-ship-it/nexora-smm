@@ -66,6 +66,7 @@ DECLARE
   v_service_rows INTEGER;
   v_order_rows INTEGER;
   v_ledger_rows INTEGER;
+  v_money_request_rows INTEGER;
 BEGIN
   IF p_conversion_key IS NULL OR length(trim(p_conversion_key)) < 8 THEN
     RAISE EXCEPTION 'A stable conversion key of at least 8 characters is required.';
@@ -164,6 +165,15 @@ BEGIN
       usd_conversion_batch = v_batch;
   GET DIAGNOSTICS v_ledger_rows = ROW_COUNT;
 
+  UPDATE money_requests
+  SET credited_usd_minor = CASE WHEN request_type = 'deposit'
+        THEN round(amount_minor::numeric / v_settings.usd_to_bdt_rate)::bigint ELSE credited_usd_minor END,
+      debited_usd_minor = CASE WHEN request_type = 'withdrawal'
+        THEN round(amount_minor::numeric / v_settings.usd_to_bdt_rate)::bigint ELSE debited_usd_minor END,
+      amount_currency = 'BDT',
+      usd_to_bdt_rate_applied = v_settings.usd_to_bdt_rate;
+  GET DIAGNOSTICS v_money_request_rows = ROW_COUNT;
+
   UPDATE currency_conversion_batches
   SET status = 'applied',
       wallet_rows = v_wallet_rows,
@@ -171,6 +181,7 @@ BEGIN
       service_rows = v_service_rows,
       order_rows = v_order_rows,
       ledger_rows = v_ledger_rows,
+      money_request_rows = v_money_request_rows,
       applied_at = NOW()
   WHERE id = v_batch;
 
@@ -185,6 +196,7 @@ BEGIN
       'service_rows',v_service_rows,
       'order_rows',v_order_rows,
       'ledger_rows',v_ledger_rows,
+      'money_request_rows',v_money_request_rows,
       'live_wallet_currency_remains','BDT'
     )
   );
@@ -198,6 +210,7 @@ BEGIN
     'service_rows',v_service_rows,
     'order_rows',v_order_rows,
     'ledger_rows',v_ledger_rows,
+    'money_request_rows',v_money_request_rows,
     'live_wallet_currency','BDT'
   );
 END;
