@@ -704,8 +704,18 @@ app.post("/api/money-requests/deposit",requireAuth,asyncRoute(async(req,res)=>{
   if(d.method==="usdt_bep20"||d.method==="binance_pay"){const c=await pool.query("SELECT bep20_address,binance_pay_id,usdt_bdt_rate FROM crypto_payment_settings WHERE id=TRUE");const cfg=c.rows[0];if(!cfg||!Number(cfg.usdt_bdt_rate)||!(d.method==="usdt_bep20"?cfg.bep20_address:cfg.binance_pay_id))return res.status(400).json({error:"This crypto deposit method is not configured yet."});if(!/^\d+(?:\.\d{1,6})?$/.test(String(d.amount)))return res.status(400).json({error:"Enter USDT up to 6 decimal places."});usdt=d.amount;rate=Number(cfg.usdt_bdt_rate);bdt=Math.round(usdt*rate*100)/100;}
   const limitsResult=await pool.query("SELECT minimum_deposit_bdt FROM money_request_settings WHERE id=TRUE");const minimumDeposit=Number(limitsResult.rows[0]?.minimum_deposit_bdt||100);if(!Number.isFinite(bdt)||bdt<minimumDeposit||bdt>50000)return res.status(400).json({error:"Converted deposit must be between ৳"+minimumDeposit+" and ৳50,000."});
   if((d.method==="bkash"||d.method==="nagad")&&!/^(?:\+?88)?01[3-9]\d{8}$/.test(d.accountNumber))return res.status(400).json({error:"Enter a valid sender mobile number."});
-  const r=await pool.query("INSERT INTO money_requests(user_id,request_type,method,amount_minor,trx_id,account_number,crypto_amount,conversion_rate) VALUES($1,'deposit',$2,$3,$4,$5,$6,$7) RETURNING id,status,created_at",[req.user.id,d.method,Math.round(bdt*100),d.trxId,d.accountNumber,usdt,rate]);
-  res.status(201).json({request:r.rows[0],message:"Deposit request submitted. Balance will be added only after admin verifies the payment."});
+  const client=await pool.connect();
+  try{
+    await client.query("BEGIN");
+    const currency=await client.query("SELECT usd_to_bdt_rate,migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
+    const dualWrite=currency.rows[0]?.migration_state==="dual_write";
+    const appliedRate=dualWrite?Number(currency.rows[0].usd_to_bdt_rate):null;
+    const bdtMinor=BigInt(Math.round(bdt*100));
+    const usdMinor=dualWrite?bdtMinorToUsdMinor(bdtMinor,appliedRate):null;
+    const saved=await client.query("INSERT INTO money_requests(user_id,request_type,method,amount_minor,trx_id,account_number,crypto_amount,conversion_rate,amount_currency,credited_usd_minor,usd_to_bdt_rate_applied) VALUES($1,'deposit',$2,$3,$4,$5,$6,$7,'BDT',$8,$9) RETURNING id,status,created_at,credited_usd_minor,usd_to_bdt_rate_applied",[req.user.id,d.method,bdtMinor.toString(),d.trxId,d.accountNumber,usdt,rate,usdMinor==null?null:usdMinor.toString(),appliedRate]);
+    await client.query("COMMIT");
+    res.status(201).json({request:saved.rows[0],message:"Deposit request submitted. Balance will be added only after admin verifies the payment."});
+  }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
 }));
 app.post("/api/money-requests/withdraw",requireAuth,asyncRoute(async(req,res)=>{
   const parsed=z.object({method:z.enum(["bkash","nagad","rocket","upay"]),amount:z.number().int().positive().max(50000),accountNumber:z.string().trim().regex(/^(?:\+?88)?01[3-9]\d{8}$/)}).safeParse(req.body);
