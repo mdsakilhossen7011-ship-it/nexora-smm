@@ -1,7 +1,7 @@
 -- NEXORA USD one-time shadow conversion.
 -- This file deliberately does NOT switch the live wallet currency.
--- Prerequisites: application dual-write is deployed, a fresh DB backup exists,
--- and platform_currency_settings.migration_state has explicitly become dual_write.
+-- Prerequisites: additive preparation migration is applied, a fresh DB backup exists,
+-- and the app is still BDT-only in 'prepared' state. Backfill MUST precede dual-write.
 -- Run preview first. The apply function is idempotent by conversion_key and
 -- refuses unsettled orders/requests or unclassified supplier costs.
 
@@ -82,8 +82,8 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Platform currency settings are missing. Apply the preparation migration first.';
   END IF;
-  IF v_settings.migration_state <> 'dual_write' THEN
-    RAISE EXCEPTION 'Conversion blocked: application must be in dual_write state; current state is %.', v_settings.migration_state;
+  IF v_settings.migration_state <> 'prepared' THEN
+    RAISE EXCEPTION 'Conversion blocked: backfill must run once while application is BDT-only in prepared state; current state is %.', v_settings.migration_state;
   END IF;
   IF v_settings.wallet_currency <> 'BDT' THEN
     RAISE EXCEPTION 'Conversion blocked: source wallet currency is not BDT.';
