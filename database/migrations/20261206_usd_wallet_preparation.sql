@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS platform_currency_settings (
 
 INSERT INTO platform_currency_settings
   (id, wallet_currency, target_currency, usd_to_bdt_rate, migration_state)
-VALUES (TRUE, 'BDT', 'USD', 128.0000, 'prepared')
+SELECT TRUE, 'BDT', 'USD', usd_to_bdt_rate, 'prepared'
+FROM currency_settings WHERE id = TRUE
 ON CONFLICT (id) DO NOTHING;
 
 -- USD shadow balances. Existing BDT values remain untouched until an explicit,
@@ -60,12 +61,12 @@ ALTER TABLE services
 -- Unknown providers deliberately remain NULL and block conversion until reviewed.
 UPDATE services
 SET supplier_cost_currency = CASE
-  WHEN provider_service_id LIKE 'ffreseller:%' THEN 'BDT'
+  WHEN provider_service_id LIKE 'ffreseller:%' OR category = 'free_fire' THEN 'BDT'
   WHEN provider_service_id LIKE 'smmcoder:%' THEN 'USD'
   ELSE supplier_cost_currency
 END
 WHERE supplier_cost_currency IS NULL
-  AND (provider_service_id LIKE 'ffreseller:%' OR provider_service_id LIKE 'smmcoder:%');
+  AND (provider_service_id LIKE 'ffreseller:%' OR provider_service_id LIKE 'smmcoder:%' OR category = 'free_fire');
 
 -- Historical orders keep charge_minor as the original BDT amount.
 ALTER TABLE orders
