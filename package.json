@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "check": "node --check server/index.js"
+    "check": "node --check server/index.js && node --check admin.js && node --check dashboard.js && node --check server/currency.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=20"
