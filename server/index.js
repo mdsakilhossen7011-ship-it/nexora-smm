@@ -1143,7 +1143,7 @@ app.get("/api/admin/platform-currency/preview",requireAuth,requireAdmin,asyncRou
  const settings=await pool.query("SELECT usd_to_bdt_rate,wallet_currency,target_currency,migration_state FROM platform_currency_settings WHERE id=TRUE");
  if(!settings.rowCount)return res.status(503).json({error:"USD currency preparation migration has not been applied yet."});
  const rate=Number(settings.rows[0].usd_to_bdt_rate);
- const [wallets,commissions,services,orders]=await Promise.all([
+ const [wallets,commissions,services,orders,deposits,withdrawals]=await Promise.all([
   pool.query("SELECT COUNT(*)::int AS accounts,COALESCE(SUM(balance_minor),0)::text AS balance_bdt_minor,COALESCE(SUM(total_spent_minor),0)::text AS spent_bdt_minor FROM wallet_accounts"),
   pool.query("SELECT COUNT(*)::int AS accounts,COALESCE(SUM(balance_minor),0)::text AS balance_bdt_minor FROM commission_accounts"),
   pool.query("SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE enabled=TRUE)::int AS enabled,COUNT(*) FILTER(WHERE enabled=TRUE AND supplier_cost_currency IS NULL)::int AS unclassified_supplier_costs,COUNT(*) FILTER(WHERE enabled=TRUE AND price_usd_minor IS NULL)::int AS missing_usd_prices,COUNT(*) FILTER(WHERE enabled=TRUE AND supplier_cost_currency='BDT')::int AS bdt_supplier_costs,COUNT(*) FILTER(WHERE enabled=TRUE AND supplier_cost_currency='USD')::int AS usd_supplier_costs FROM services"),
