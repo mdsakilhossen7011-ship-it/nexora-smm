@@ -1,0 +1,10 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { bdtMinorToUsdMinor, usdMinorToBdtMinor, rateToScaled } = require("../server/currency");
+test("৳128.00 converts to exactly $1.00 at rate 128",()=>assert.equal(bdtMinorToUsdMinor(12800,128),100n));
+test("৳1.00 converts to $0.01 at rate 128 with nearest-cent rounding",()=>assert.equal(bdtMinorToUsdMinor(100,128),1n));
+test("$1.00 converts to ৳128.00 at rate 128",()=>assert.equal(usdMinorToBdtMinor(100,128),12800n));
+test("fractional rates are captured to four decimal places",()=>assert.equal(rateToScaled(128.125),1281250n));
+test("zero/negative amounts and invalid rates are rejected",()=>{assert.throws(()=>bdtMinorToUsdMinor(-1,128));assert.throws(()=>usdMinorToBdtMinor(-1,128));assert.throws(()=>bdtMinorToUsdMinor(100,0));});
+test("large amounts use integer arithmetic without floating point balance math",()=>assert.equal(bdtMinorToUsdMinor("128000000000000",128),1000000000000n));
