@@ -36,6 +36,7 @@ The current application stores live wallet and commission balances in BDT minor 
 - When a referred user's order is marked completed by the SMMCoder status sync, FF Reseller fulfilment flow, or admin social-order confirmation, the same database transaction calculates and credits the referrer commission.
 - `referral_commission_ledger.order_id` is unique, so retries cannot credit the same order twice.
 - The configured `referral_settings.commission_percent` and `enabled` values control the award. Commission is calculated from the order charge; USD shadow amount uses the order's captured USD charge.
+- The one-time historical conversion also fills USD snapshots and the captured platform rate for completed deposit/withdrawal request history.
 - Commission award integration tests against PostgreSQL are still required; the existing automated suite currently tests the integer calculation helper only.
 
 ## Remaining release blockers
