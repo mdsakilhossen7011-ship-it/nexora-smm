@@ -12,7 +12,7 @@ const smmCoderRequest = require("./smmcoder").request;
 const smmCoderCategory = require("./smmcoder").categoryFor;
 const smmCoderServiceKind = require("./smmcoder").serviceKindFor;
 const smmCoderSelectBalanced = require("./smmcoder").selectBalancedServices;
-const { bdtMinorToUsdMinor, proportionalRefundMinor, referralCommissionMinor } = require("./currency");
+const { bdtMinorToUsdMinor, usdMinorToBdtMinor, proportionalRefundMinor, referralCommissionMinor } = require("./currency");
 
 const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: true } : false });
@@ -352,8 +352,14 @@ app.patch("/api/me",requireAuth,asyncRoute(async(req,res)=>{
  res.json({user:updated.rows[0]});
 }));
 app.get("/api/services",asyncRoute(async(_req,res)=>{
-  const result=await pool.query("SELECT id,category,name,description,price_per_1000_minor,min_quantity,max_quantity,provider_service_id,provider_type,provider_refill,provider_cancel,provider_delivery_time FROM services WHERE enabled=true ORDER BY category,name");
-  res.json({services:result.rows});
+  const currency=await pool.query("SELECT migration_state FROM platform_currency_settings WHERE id=TRUE");
+  const usdMode=currency.rows[0]?.migration_state==="dual_write";
+  const result=await pool.query("SELECT id,category,name,description,price_per_1000_minor,price_usd_minor,min_quantity,max_quantity,provider_service_id,provider_type,provider_refill,provider_cancel,provider_delivery_time FROM services WHERE enabled=true ORDER BY category,name");
+  const services=result.rows.map(service=>{
+    const useUsd=usdMode&&service.category!=="free_fire";
+    return {...service,price_per_1000_minor:useUsd?service.price_usd_minor:service.price_per_1000_minor,price_currency:useUsd?"USD":"BDT"};
+  });
+  res.set("Cache-Control","no-store").json({services});
 }));
 app.get("/api/public/recent-orders",asyncRoute(async(_req,res)=>{
  const result=await pool.query("SELECT s.name AS service_name,o.created_at FROM orders o JOIN services s ON s.id=o.service_id WHERE s.category='free_fire' AND o.status='completed' AND o.created_at>NOW()-INTERVAL '24 hours' ORDER BY o.created_at DESC LIMIT 8");
@@ -604,11 +610,18 @@ if(isFFReseller&&process.env.FF_RESELLER_ORDERS_ENABLED!=="true"){await client.q
   if(!isFFReseller&&isFF&&!/^[0-9]{5,12}$/.test(parsed.data.target)){await client.query("ROLLBACK");return res.status(400).json({error:"Enter a valid 5–12 digit Free Fire Player UID."});}
   if(isFF?(q<s.min_quantity||q%s.min_quantity!==0||q>s.min_quantity*10):(q<s.min_quantity||q>s.max_quantity)){await client.query("ROLLBACK");return res.status(400).json({error:"Quantity is outside the service limits."});}
   const packageCount=isFF?Math.floor(q/s.min_quantity):q;
-  const charge=BigInt(Math.ceil(Number(s.price_per_1000_minor)*q/1000));
   const currencyState=await client.query("SELECT usd_to_bdt_rate,migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
   const dualWrite=currencyState.rows[0]?.migration_state==="dual_write";
   const appliedRate=dualWrite?Number(currencyState.rows[0].usd_to_bdt_rate):null;
-  const chargeUsd=dualWrite?bdtMinorToUsdMinor(charge,appliedRate):null;
+  let charge,chargeUsd=null;
+  if(dualWrite&&!isFF){
+    if(s.price_usd_minor==null||BigInt(s.price_usd_minor)<=0n){await client.query("ROLLBACK");return res.status(409).json({error:"This service has no valid USD selling price. No balance was deducted."});}
+    chargeUsd=(BigInt(s.price_usd_minor)*BigInt(q)+999n)/1000n;
+    charge=usdMinorToBdtMinor(chargeUsd,appliedRate);
+  }else{
+    charge=(BigInt(s.price_per_1000_minor)*BigInt(q)+999n)/1000n;
+    chargeUsd=dualWrite?bdtMinorToUsdMinor(charge,appliedRate):null;
+  }
   const wallet=await client.query(dualWrite
    ?"SELECT balance_minor,balance_usd_minor FROM wallet_accounts WHERE user_id=$1 FOR UPDATE"
    :"SELECT balance_minor FROM wallet_accounts WHERE user_id=$1 FOR UPDATE",[req.user.id]);
