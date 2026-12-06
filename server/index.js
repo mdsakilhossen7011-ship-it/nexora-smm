@@ -12,7 +12,7 @@ const smmCoderRequest = require("./smmcoder").request;
 const smmCoderCategory = require("./smmcoder").categoryFor;
 const smmCoderServiceKind = require("./smmcoder").serviceKindFor;
 const smmCoderSelectBalanced = require("./smmcoder").selectBalancedServices;
-const { bdtMinorToUsdMinor, proportionalRefundMinor } = require("./currency");
+const { bdtMinorToUsdMinor, proportionalRefundMinor, referralCommissionMinor } = require("./currency");
 
 const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: true } : false });
@@ -361,6 +361,30 @@ app.get("/api/public/recent-orders",asyncRoute(async(_req,res)=>{
  const result=await pool.query("SELECT s.name AS service_name,o.created_at FROM orders o JOIN services s ON s.id=o.service_id WHERE s.category='free_fire' AND o.status='completed' AND o.created_at>NOW()-INTERVAL '24 hours' ORDER BY o.created_at DESC LIMIT 8");
  res.set("Cache-Control","public, max-age=30").json({orders:result.rows.map(row=>({service_name:row.service_name,time_label:Math.max(1,Math.floor((Date.now()-new Date(row.created_at).getTime())/60000))+" min ago"}))});
 }));
+async function creditReferralCommission(client,orderId){
+ const order=await client.query("SELECT o.id,o.user_id,o.charge_minor,o.charge_usd_minor,o.usd_to_bdt_rate_applied,u.referred_by FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=$1 FOR UPDATE OF o",[orderId]);
+ if(!order.rowCount||!order.rows[0].referred_by)return {credited:false,reason:"no_referrer"};
+ const settings=await client.query("SELECT commission_percent,enabled FROM referral_settings WHERE id=TRUE");
+ if(!settings.rows[0]?.enabled)return {credited:false,reason:"disabled"};
+ const percent=Number(settings.rows[0].commission_percent);
+ const amountBdt=referralCommissionMinor(order.rows[0].charge_minor,percent);
+ if(amountBdt<=0n)return {credited:false,reason:"zero_commission"};
+ const currency=await client.query("SELECT migration_state,usd_to_bdt_rate FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
+ const dualWrite=currency.rows[0]?.migration_state==="dual_write";
+ const rate=dualWrite?Number(order.rows[0].usd_to_bdt_rate_applied||currency.rows[0].usd_to_bdt_rate):null;
+ const amountUsd=dualWrite
+  ?(order.rows[0].charge_usd_minor==null?null:referralCommissionMinor(order.rows[0].charge_usd_minor,percent))
+  :null;
+ if(dualWrite&&(amountUsd==null||!rate))throw new Error("Referral commission USD snapshot is missing; order completion rolled back.");
+ await client.query("INSERT INTO commission_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[order.rows[0].referred_by]);
+ const inserted=await client.query("INSERT INTO referral_commission_ledger(order_id,referrer_user_id,referred_user_id,amount_bdt_minor,amount_usd_minor,currency,usd_to_bdt_rate_applied,commission_percent) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(order_id) DO NOTHING RETURNING id",[orderId,order.rows[0].referred_by,order.rows[0].user_id,amountBdt.toString(),amountUsd==null?null:amountUsd.toString(),dualWrite?"USD":"BDT",rate,percent]);
+ if(!inserted.rowCount)return {credited:false,reason:"already_credited"};
+ const updated=dualWrite
+  ?await client.query("UPDATE commission_accounts SET balance_minor=balance_minor+$1,balance_usd_minor=balance_usd_minor+$2,updated_at=NOW() WHERE user_id=$3 AND balance_usd_minor IS NOT NULL",[amountBdt.toString(),amountUsd.toString(),order.rows[0].referred_by])
+  :await client.query("UPDATE commission_accounts SET balance_minor=balance_minor+$1,updated_at=NOW() WHERE user_id=$2",[amountBdt.toString(),order.rows[0].referred_by]);
+ if(updated.rowCount!==1)throw new Error("Referrer commission account or USD shadow balance missing; order completion rolled back.");
+ return {credited:true,amount_bdt_minor:amountBdt.toString(),amount_usd_minor:amountUsd==null?null:amountUsd.toString()};
+}
 async function creditOrderRefund(client,{userId,orderId,amountBdtMinor,amountUsdMinor,rate,note,actorId=null}){
  const state=await client.query("SELECT migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
  const dualWrite=state.rows[0]?.migration_state==="dual_write";
