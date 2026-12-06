@@ -37,8 +37,7 @@ ALTER TABLE commission_accounts
 
 -- Preserve historical BDT ledger amounts and add an independent USD amount.
 ALTER TABLE wallet_ledger
-  ADD COLUMN IF NOT EXISTS amount_usd_minor BIGINT
-    CHECK (amount_usd_minor IS NULL OR amount_usd_minor <> 0),
+  ADD COLUMN IF NOT EXISTS amount_usd_minor BIGINT,
   ADD COLUMN IF NOT EXISTS currency CHAR(3) NOT NULL DEFAULT 'BDT'
     CHECK (currency IN ('BDT','USD')),
   ADD COLUMN IF NOT EXISTS usd_to_bdt_rate_applied NUMERIC(12,4),
