@@ -924,14 +924,14 @@ app.get("/api/admin/orders",requireAuth,requireAdmin,asyncRoute(async(req,res)=>
   const status=allowed.includes(req.query.status)?req.query.status:null;
   const term=search?("%"+search+"%"):null;
   const r=await pool.query(
-    "SELECT o.id,o.target,o.quantity,o.charge_minor,o.status,o.created_at,o.updated_at,o.provider_order_id,s.name AS service_name,s.category,u.username,u.email FROM orders o JOIN services s ON s.id=o.service_id JOIN users u ON u.id=o.user_id WHERE ($1::text IS NULL OR o.status=$1) AND ($2::text IS NULL OR o.target ILIKE $2 OR s.name ILIKE $2 OR u.username ILIKE $2 OR u.email ILIKE $2 OR o.id::text ILIKE $2) ORDER BY o.created_at DESC LIMIT 200",
+    "SELECT o.id,o.target,o.quantity,o.charge_minor,o.charge_usd_minor,o.charge_currency,o.usd_to_bdt_rate_applied,o.status,o.created_at,o.updated_at,o.provider_order_id,s.name AS service_name,s.category,u.username,u.email FROM orders o JOIN services s ON s.id=o.service_id JOIN users u ON u.id=o.user_id WHERE ($1::text IS NULL OR o.status=$1) AND ($2::text IS NULL OR o.target ILIKE $2 OR s.name ILIKE $2 OR u.username ILIKE $2 OR u.email ILIKE $2 OR o.id::text ILIKE $2) ORDER BY o.created_at DESC LIMIT 200",
     [status,term]
   );
   res.json({orders:r.rows});
 }));
 app.get("/api/admin/orders/:id",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
   const r=await pool.query(
-    "SELECT o.id,o.user_id,o.target,o.quantity,o.charge_minor,o.status,o.created_at,o.updated_at,o.provider_order_id,s.name AS service_name,s.category,u.full_name,u.username,u.email,u.phone FROM orders o JOIN services s ON s.id=o.service_id JOIN users u ON u.id=o.user_id WHERE o.id=$1",
+    "SELECT o.id,o.user_id,o.target,o.quantity,o.charge_minor,o.charge_usd_minor,o.charge_currency,o.usd_to_bdt_rate_applied,o.status,o.created_at,o.updated_at,o.provider_order_id,s.name AS service_name,s.category,u.full_name,u.username,u.email,u.phone FROM orders o JOIN services s ON s.id=o.service_id JOIN users u ON u.id=o.user_id WHERE o.id=$1",
     [req.params.id]
   );
   if(!r.rowCount)return res.status(404).json({error:"Order not found."});
