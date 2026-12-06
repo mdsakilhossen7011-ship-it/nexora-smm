@@ -40,7 +40,7 @@ AS $$
     (SELECT COALESCE(sum(balance_minor::numeric),0) FROM commission_accounts),
     (SELECT count(*) FROM services),
     (SELECT count(*) FROM services WHERE enabled = TRUE AND supplier_cost_currency IS NULL),
-    (SELECT count(*) FROM services WHERE enabled = TRUE AND supplier_cost_currency = 'USD' AND (supplier_rate_usd_per_1000 IS NULL OR supplier_rate_usd_per_1000 < 0)),
+    (SELECT count(*) FROM services WHERE enabled = TRUE AND supplier_cost_currency = 'USD' AND (supplier_rate_usd_per_1000 IS NULL OR supplier_rate_usd_per_1000 <= 0)),
     (SELECT count(*) FROM orders WHERE status NOT IN ('completed','canceled','refunded')),
     (SELECT count(*) FROM money_requests WHERE status = 'pending'),
     (SELECT count(*) FROM wallet_accounts WHERE balance_usd_minor IS NOT NULL OR usd_conversion_batch IS NOT NULL),
@@ -109,7 +109,7 @@ BEGIN
     RAISE EXCEPTION 'Conversion blocked: classify every enabled service supplier_cost_currency as BDT or USD first.';
   END IF;
   IF EXISTS (SELECT 1 FROM services WHERE enabled = TRUE AND supplier_cost_currency = 'USD' AND (supplier_rate_usd_per_1000 IS NULL OR supplier_rate_usd_per_1000 < 0)) THEN
-    RAISE EXCEPTION 'Conversion blocked: every enabled USD supplier service must have a valid supplier_rate_usd_per_1000.';
+    RAISE EXCEPTION 'Conversion blocked: every enabled USD supplier service must have a positive supplier_rate_usd_per_1000.';
   END IF;
   IF EXISTS (SELECT 1 FROM wallet_accounts WHERE balance_usd_minor IS NOT NULL OR usd_conversion_batch IS NOT NULL)
      OR EXISTS (SELECT 1 FROM commission_accounts WHERE balance_usd_minor IS NOT NULL OR usd_conversion_batch IS NOT NULL) THEN
