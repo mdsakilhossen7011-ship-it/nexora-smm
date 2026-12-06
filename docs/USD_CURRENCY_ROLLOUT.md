@@ -23,5 +23,15 @@
 5. Switch wallet, order, refund, partial-refund, referral, API, admin-adjustment, deposit, withdrawal, and UI formatting to USD.
 6. Verify with test accounts and a rollback rehearsal before changing production state to `usd_live`.
 
+
+## Implemented in the feature branch
+- Admin-only platform exchange-rate API backed by a separate `platform_currency_settings` table.
+- Admin System Settings panel for the dedicated USD wallet rate, defaulting to ৳128 per USD after migration.
+- Read-only conversion-readiness preview for wallet/commission totals, service supplier-currency classification, and processing orders.
+- Integer/BigInt conversion helpers and automated unit tests.
+- GitHub Actions workflow runs `npm test` and `npm run check`.
+
+The rate editor and preview require the additive SQL migration to be applied first. The preview is informational only and does not move money.
+
 ## Not yet implemented
 No live database migration, balance conversion, API currency cutover, frontend currency switch, or deployment is performed by this preparation commit.
