@@ -31,7 +31,7 @@
    ```
    The procedure uses a transaction-scoped advisory lock, locks affected financial tables, refuses a second successful batch, stores the rate used, preserves all BDT source values, and writes an audit record. It leaves the live wallet currency as BDT.
 7. Reconcile converted wallet/commission totals and per-row counts against the batch record.
-8. Only after the backfill is reconciled and every financial mutation path (including registration/account initialization and referral commission) has atomic dual-write coverage, deploy that code and explicitly enable `dual_write`.
+8. Keep maintenance mode enabled so no financial writes occur between conversion and application rollout. Deploy the tested dual-write code, explicitly enable `dual_write`, verify new-account and referral flows, then restore traffic.
 9. Observe and reconcile dual-write transactions, then perform a rollback rehearsal before any separate customer-facing `usd_live` cutover.
 
 ## Implemented in the feature branch
@@ -44,7 +44,7 @@
 - GitHub Actions workflow runs `npm test` and `npm run check`.
 
 ## Not yet safe to execute
-- Complete application-wide dual-write and UI/API USD cutover are not yet finished; account creation and referral award paths remain unaudited/incomplete.
+- Core financial mutation paths, referral award hooks, and new-account USD shadow initialization have been added to the feature branch; customer/admin UI and public API still require complete end-to-end verification, and PostgreSQL integration/concurrency tests are outstanding.
 - Supplier currency classification and margin review have not been completed against production data.
 - No production database migration, conversion, merge to main, or Render deployment has occurred.
 - Do not run the conversion function until the prerequisites above are met.
