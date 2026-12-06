@@ -684,7 +684,11 @@ app.post("/api/money-requests/deposit",requireAuth,asyncRoute(async(req,res)=>{
   if(d.method==="usdt_bep20"||d.method==="binance_pay"){const c=await pool.query("SELECT bep20_address,binance_pay_id,usdt_bdt_rate FROM crypto_payment_settings WHERE id=TRUE");const cfg=c.rows[0];if(!cfg||!Number(cfg.usdt_bdt_rate)||!(d.method==="usdt_bep20"?cfg.bep20_address:cfg.binance_pay_id))return res.status(400).json({error:"This crypto deposit method is not configured yet."});if(!/^\d+(?:\.\d{1,6})?$/.test(String(d.amount)))return res.status(400).json({error:"Enter USDT up to 6 decimal places."});usdt=d.amount;rate=Number(cfg.usdt_bdt_rate);bdt=Math.round(usdt*rate*100)/100;}
   const limitsResult=await pool.query("SELECT minimum_deposit_bdt FROM money_request_settings WHERE id=TRUE");const minimumDeposit=Number(limitsResult.rows[0]?.minimum_deposit_bdt||100);if(!Number.isFinite(bdt)||bdt<minimumDeposit||bdt>50000)return res.status(400).json({error:"Converted deposit must be between ৳"+minimumDeposit+" and ৳50,000."});
   if((d.method==="bkash"||d.method==="nagad")&&!/^(?:\+?88)?01[3-9]\d{8}$/.test(d.accountNumber))return res.status(400).json({error:"Enter a valid sender mobile number."});
-  const r=await pool.query("INSERT INTO money_requests(user_id,request_type,method,amount_minor,trx_id,account_number,crypto_amount,conversion_rate) VALUES($1,'deposit',$2,$3,$4,$5,$6,$7) RETURNING id,status,created_at",[req.user.id,d.method,Math.round(bdt*100),d.trxId,d.accountNumber,usdt,rate]);
+  const amountBdtMinor=String(Math.round(bdt*100));
+  const platformRateResult=await pool.query("SELECT usd_to_bdt_rate FROM platform_currency_settings WHERE id=TRUE");
+  const platformRate=Number(platformRateResult.rows[0]?.usd_to_bdt_rate||128);
+  const estimatedUsdMinor=bdtMinorToUsdMinor(amountBdtMinor,platformRate).toString();
+  const r=await pool.query("INSERT INTO money_requests(user_id,request_type,method,amount_minor,trx_id,account_number,crypto_amount,conversion_rate,amount_currency,credited_usd_minor,usd_to_bdt_rate_applied) VALUES($1,'deposit',$2,$3,$4,$5,$6,$7,'BDT',$8,$9) RETURNING id,status,created_at,amount_minor,credited_usd_minor,usd_to_bdt_rate_applied",[req.user.id,d.method,amountBdtMinor,d.trxId,d.accountNumber,usdt,rate,estimatedUsdMinor,platformRate]);
   res.status(201).json({request:r.rows[0],message:"Deposit request submitted. Balance will be added only after admin verifies the payment."});
 }));
 app.post("/api/money-requests/withdraw",requireAuth,asyncRoute(async(req,res)=>{
@@ -698,7 +702,10 @@ app.post("/api/money-requests/withdraw",requireAuth,asyncRoute(async(req,res)=>{
     const wallet=await client.query("SELECT balance_minor FROM commission_accounts WHERE user_id=$1 FOR UPDATE",[req.user.id]);
     const amount=BigInt(parsed.data.amount)*100n;
     if(BigInt(wallet.rows[0].balance_minor)<amount){await client.query("ROLLBACK");return res.status(400).json({error:"Insufficient available commission balance. Wallet deposit balance cannot be withdrawn."});}
-    const r=await client.query("INSERT INTO money_requests(user_id,request_type,method,amount_minor,account_number) VALUES($1,'withdrawal',$2,$3,$4) RETURNING id,status,created_at",[req.user.id,parsed.data.method,amount.toString(),parsed.data.accountNumber]);
+    const platformRateResult=await client.query("SELECT usd_to_bdt_rate FROM platform_currency_settings WHERE id=TRUE");
+    const platformRate=Number(platformRateResult.rows[0]?.usd_to_bdt_rate||128);
+    const estimatedUsdMinor=bdtMinorToUsdMinor(amount.toString(),platformRate).toString();
+    const r=await client.query("INSERT INTO money_requests(user_id,request_type,method,amount_minor,account_number,amount_currency,debited_usd_minor,usd_to_bdt_rate_applied) VALUES($1,'withdrawal',$2,$3,$4,'BDT',$5,$6) RETURNING id,status,created_at,amount_minor,debited_usd_minor,usd_to_bdt_rate_applied",[req.user.id,parsed.data.method,amount.toString(),parsed.data.accountNumber,estimatedUsdMinor,platformRate]);
     await client.query("UPDATE commission_accounts SET balance_minor=balance_minor-$1,updated_at=NOW() WHERE user_id=$2",[amount.toString(),req.user.id]);
     await client.query("COMMIT");
     res.status(201).json({request:r.rows[0],message:"Withdrawal request submitted for admin review."});
