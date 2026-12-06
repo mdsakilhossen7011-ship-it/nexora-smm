@@ -1167,6 +1167,11 @@ app.get("/api/admin/platform-currency/preview",requireAuth,requireAdmin,asyncRou
  const cutoverReady=Object.values(blockers).every(value=>value===0);
  res.set("Cache-Control","no-store").json({rate,wallet_currency:settings.rows[0].wallet_currency,target_currency:settings.rows[0].target_currency,migration_state:settings.rows[0].migration_state,wallets:{accounts:w.accounts,balance_bdt_minor:w.balance_bdt_minor,balance_usd_minor_estimate:bdtMinorToUsdMinor(w.balance_bdt_minor,rate).toString(),total_spent_bdt_minor:w.spent_bdt_minor,total_spent_usd_minor_estimate:bdtMinorToUsdMinor(w.spent_bdt_minor,rate).toString()},commissions:{accounts:c.accounts,balance_bdt_minor:c.balance_bdt_minor,balance_usd_minor_estimate:bdtMinorToUsdMinor(c.balance_bdt_minor,rate).toString()},services:services.rows[0],orders:o,pending_money_requests:{deposits:d.pending_deposits,withdrawals:wd.pending_withdrawals},blockers,cutover_ready:cutoverReady});
 }));
+app.get("/api/platform-currency",asyncRoute(async(_req,res)=>{
+ const r=await pool.query("SELECT wallet_currency,target_currency,usd_to_bdt_rate,migration_state FROM platform_currency_settings WHERE id=TRUE");
+ const x=r.rows[0];
+ res.set("Cache-Control","no-store").json({currency:{wallet_currency:x?.wallet_currency||"BDT",target_currency:x?.target_currency||"USD",usd_to_bdt_rate:Number(x?.usd_to_bdt_rate||128),migration_state:x?.migration_state||"not_prepared",live:false}});
+}));
 app.get("/api/admin/platform-currency",requireAuth,requireAdmin,asyncRoute(async(_req,res)=>{
  const r=await pool.query("SELECT wallet_currency,target_currency,usd_to_bdt_rate,migration_state,updated_at FROM platform_currency_settings WHERE id=TRUE");
  const x=r.rows[0];
