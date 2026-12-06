@@ -745,8 +745,18 @@ app.post("/api/admin/money-requests/:id/review",requireAuth,requireAdmin,asyncRo
     const m=found.rows[0];
     if(m.status!=="pending"){await client.query("ROLLBACK");return res.status(409).json({error:"This request has already been reviewed."});}
     if(parsed.data.decision==="approved"&&m.request_type==="deposit"){
-      await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,updated_at=NOW() WHERE user_id=$2",[m.amount_minor,m.user_id]);
-      await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by) VALUES($1,$2,'deposit',$3,$4,$5)",[m.user_id,m.amount_minor,m.id,"Verified manual deposit",req.user.id]);
+      const currency=await client.query("SELECT migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
+      const dualWrite=currency.rows[0]?.migration_state==="dual_write";
+      if(dualWrite&&(m.credited_usd_minor==null||m.usd_to_bdt_rate_applied==null)){await client.query("ROLLBACK");return res.status(409).json({error:"Missing captured USD amount/rate; deposit approval blocked."});}
+      const wallet=await client.query("SELECT balance_usd_minor FROM wallet_accounts WHERE user_id=$1 FOR UPDATE",[m.user_id]);
+      if(!wallet.rowCount||(dualWrite&&wallet.rows[0].balance_usd_minor==null)){await client.query("ROLLBACK");return res.status(409).json({error:"Wallet USD balance is not initialized; deposit approval blocked."});}
+      if(dualWrite){
+        await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,balance_usd_minor=balance_usd_minor+$2,updated_at=NOW() WHERE user_id=$3",[m.amount_minor,m.credited_usd_minor,m.user_id]);
+        await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'deposit',$3,$4,$5,$6,'USD',$7)",[m.user_id,m.amount_minor,m.id,"Verified manual deposit",req.user.id,m.credited_usd_minor,m.usd_to_bdt_rate_applied]);
+      }else{
+        await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,updated_at=NOW() WHERE user_id=$2",[m.amount_minor,m.user_id]);
+        await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by) VALUES($1,$2,'deposit',$3,$4,$5)",[m.user_id,m.amount_minor,m.id,"Verified manual deposit",req.user.id]);
+      }
     }
     if(parsed.data.decision==="rejected"&&m.request_type==="withdrawal"){
       await client.query("INSERT INTO commission_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[m.user_id]);
