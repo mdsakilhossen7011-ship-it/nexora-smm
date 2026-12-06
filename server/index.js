@@ -732,7 +732,6 @@ app.put("/api/admin/payment-settings",requireAuth,requireAdmin,asyncRoute(async(
 app.get("/api/admin/crypto-payment-settings",requireAuth,requireAdmin,asyncRoute(async(_req,res)=>{const r=await pool.query("SELECT bep20_address,binance_pay_id,usdt_bdt_rate FROM crypto_payment_settings WHERE id=TRUE");res.json(r.rows[0]||{bep20_address:"",binance_pay_id:"",usdt_bdt_rate:0});}));
 app.put("/api/admin/crypto-payment-settings",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{const parsed=z.object({bep20_address:z.string().trim().max(120).default(""),binance_pay_id:z.string().trim().max(80).default(""),usdt_bdt_rate:z.number().positive().max(10000)}).safeParse(req.body);if(!parsed.success)return res.status(400).json({error:"Enter a valid USDT rate and receiving details."});const v=parsed.data;await pool.query("INSERT INTO crypto_payment_settings(id,bep20_address,binance_pay_id,usdt_bdt_rate,updated_at,updated_by) VALUES(TRUE,$1,$2,$3,NOW(),$4) ON CONFLICT(id) DO UPDATE SET bep20_address=EXCLUDED.bep20_address,binance_pay_id=EXCLUDED.binance_pay_id,usdt_bdt_rate=EXCLUDED.usdt_bdt_rate,updated_at=NOW(),updated_by=EXCLUDED.updated_by",[v.bep20_address,v.binance_pay_id,v.usdt_bdt_rate,req.user.id]);res.json({ok:true});}));
 app.get("/api/money-requests",requireAuth,asyncRoute(async(req,res)=>{
-  await pool.query("INSERT INTO commission_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[req.user.id]);
   const [requests,commission]=await Promise.all([
     pool.query("SELECT id,request_type,method,amount_minor,amount_currency,credited_usd_minor,debited_usd_minor,usd_to_bdt_rate_applied,trx_id,account_number,crypto_amount,conversion_rate,status,review_note,created_at,reviewed_at FROM money_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.user.id]),
     pool.query("SELECT balance_minor,balance_usd_minor FROM commission_accounts WHERE user_id=$1",[req.user.id])
@@ -767,7 +766,7 @@ app.post("/api/money-requests/withdraw",requireAuth,asyncRoute(async(req,res)=>{
   const client=await pool.connect();
   try{
     await client.query("BEGIN");
-    await client.query("INSERT INTO commission_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[req.user.id]);
+    await initializeUserFinancialAccounts(client,req.user.id);
     const currency=await client.query("SELECT usd_to_bdt_rate,migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
     const dualWrite=currency.rows[0]?.migration_state==="dual_write";
     const appliedRate=dualWrite?Number(currency.rows[0].usd_to_bdt_rate):null;
@@ -808,7 +807,7 @@ app.post("/api/admin/money-requests/:id/review",requireAuth,requireAdmin,asyncRo
       }
     }
     if(parsed.data.decision==="rejected"&&m.request_type==="withdrawal"){
-      await client.query("INSERT INTO commission_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[m.user_id]);
+      await initializeUserFinancialAccounts(client,m.user_id);
       const currency=await client.query("SELECT migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
       const dualWrite=currency.rows[0]?.migration_state==="dual_write";
       if(dualWrite&&(m.debited_usd_minor==null||m.usd_to_bdt_rate_applied==null)){await client.query("ROLLBACK");return res.status(409).json({error:"Missing captured withdrawal USD amount/rate; rejection refund blocked."});}
