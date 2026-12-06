@@ -42,7 +42,7 @@ AS $$
     (SELECT count(*) FROM services),
     (SELECT count(*) FROM services WHERE enabled = TRUE AND supplier_cost_currency IS NULL),
     (SELECT count(*) FROM services WHERE enabled = TRUE AND supplier_cost_currency = 'USD' AND (supplier_rate_usd_per_1000 IS NULL OR supplier_rate_usd_per_1000 <= 0)),
-    (SELECT count(*) FROM services WHERE enabled = TRUE AND category <> 'free_fire' AND round(price_per_1000_minor::numeric / s.usd_to_bdt_rate) <= 0),
+    (SELECT count(*) FROM services WHERE enabled = TRUE AND category <> 'free_fire' AND supplier_cost_currency = 'BDT' AND round(price_per_1000_minor::numeric / s.usd_to_bdt_rate) <= 0),
     (SELECT count(*) FROM orders WHERE status NOT IN ('completed','canceled','refunded')),
     (SELECT count(*) FROM money_requests WHERE status = 'pending'),
     (SELECT count(*) FROM wallet_accounts WHERE balance_usd_minor IS NOT NULL OR usd_conversion_batch IS NOT NULL),
@@ -114,7 +114,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM services WHERE enabled = TRUE AND supplier_cost_currency = 'USD' AND (supplier_rate_usd_per_1000 IS NULL OR supplier_rate_usd_per_1000 <= 0)) THEN
     RAISE EXCEPTION 'Conversion blocked: every enabled USD supplier service must have a positive supplier_rate_usd_per_1000.';
   END IF;
-  IF EXISTS (SELECT 1 FROM services WHERE enabled = TRUE AND category <> 'free_fire' AND round(price_per_1000_minor::numeric / v_settings.usd_to_bdt_rate) <= 0) THEN
+  IF EXISTS (SELECT 1 FROM services WHERE enabled = TRUE AND category <> 'free_fire' AND supplier_cost_currency = 'BDT' AND round(price_per_1000_minor::numeric / v_settings.usd_to_bdt_rate) <= 0) THEN
     RAISE EXCEPTION 'Conversion blocked: an enabled service selling price would round to zero USD cents per 1000 units.';
   END IF;
   IF EXISTS (SELECT 1 FROM wallet_accounts WHERE balance_usd_minor IS NOT NULL OR usd_conversion_batch IS NOT NULL)
