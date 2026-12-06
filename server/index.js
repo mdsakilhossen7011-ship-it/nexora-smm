@@ -725,11 +725,17 @@ app.post("/api/money-requests/withdraw",requireAuth,asyncRoute(async(req,res)=>{
   try{
     await client.query("BEGIN");
     await client.query("INSERT INTO commission_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[req.user.id]);
-    const wallet=await client.query("SELECT balance_minor FROM commission_accounts WHERE user_id=$1 FOR UPDATE",[req.user.id]);
+    const currency=await client.query("SELECT usd_to_bdt_rate,migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
+    const dualWrite=currency.rows[0]?.migration_state==="dual_write";
+    const appliedRate=dualWrite?Number(currency.rows[0].usd_to_bdt_rate):null;
+    const wallet=await client.query("SELECT balance_minor,balance_usd_minor FROM commission_accounts WHERE user_id=$1 FOR UPDATE",[req.user.id]);
     const amount=BigInt(parsed.data.amount)*100n;
+    const usdAmount=dualWrite?bdtMinorToUsdMinor(amount,appliedRate):null;
     if(BigInt(wallet.rows[0].balance_minor)<amount){await client.query("ROLLBACK");return res.status(400).json({error:"Insufficient available commission balance. Wallet deposit balance cannot be withdrawn."});}
-    const r=await client.query("INSERT INTO money_requests(user_id,request_type,method,amount_minor,account_number) VALUES($1,'withdrawal',$2,$3,$4) RETURNING id,status,created_at",[req.user.id,parsed.data.method,amount.toString(),parsed.data.accountNumber]);
-    await client.query("UPDATE commission_accounts SET balance_minor=balance_minor-$1,updated_at=NOW() WHERE user_id=$2",[amount.toString(),req.user.id]);
+    if(dualWrite&&(wallet.rows[0].balance_usd_minor==null||BigInt(wallet.rows[0].balance_usd_minor)<usdAmount)){await client.query("ROLLBACK");return res.status(409).json({error:"USD commission balance is not initialized or is insufficient; withdrawal blocked."});}
+    const r=await client.query("INSERT INTO money_requests(user_id,request_type,method,amount_minor,account_number,amount_currency,debited_usd_minor,usd_to_bdt_rate_applied) VALUES($1,'withdrawal',$2,$3,$4,'BDT',$5,$6) RETURNING id,status,created_at,debited_usd_minor,usd_to_bdt_rate_applied",[req.user.id,parsed.data.method,amount.toString(),parsed.data.accountNumber,usdAmount==null?null:usdAmount.toString(),appliedRate]);
+    if(dualWrite) await client.query("UPDATE commission_accounts SET balance_minor=balance_minor-$1,balance_usd_minor=balance_usd_minor-$2,updated_at=NOW() WHERE user_id=$3",[amount.toString(),usdAmount.toString(),req.user.id]);
+    else await client.query("UPDATE commission_accounts SET balance_minor=balance_minor-$1,updated_at=NOW() WHERE user_id=$2",[amount.toString(),req.user.id]);
     await client.query("COMMIT");
     res.status(201).json({request:r.rows[0],message:"Withdrawal request submitted for admin review."});
   }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
@@ -760,7 +766,13 @@ app.post("/api/admin/money-requests/:id/review",requireAuth,requireAdmin,asyncRo
     }
     if(parsed.data.decision==="rejected"&&m.request_type==="withdrawal"){
       await client.query("INSERT INTO commission_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[m.user_id]);
-      await client.query("UPDATE commission_accounts SET balance_minor=balance_minor+$1,updated_at=NOW() WHERE user_id=$2",[m.amount_minor,m.user_id]);
+      const currency=await client.query("SELECT migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
+      const dualWrite=currency.rows[0]?.migration_state==="dual_write";
+      if(dualWrite&&(m.debited_usd_minor==null||m.usd_to_bdt_rate_applied==null)){await client.query("ROLLBACK");return res.status(409).json({error:"Missing captured withdrawal USD amount/rate; rejection refund blocked."});}
+      const account=await client.query("SELECT balance_usd_minor FROM commission_accounts WHERE user_id=$1 FOR UPDATE",[m.user_id]);
+      if(!account.rowCount||(dualWrite&&account.rows[0].balance_usd_minor==null)){await client.query("ROLLBACK");return res.status(409).json({error:"USD commission balance is not initialized; rejection refund blocked."});}
+      if(dualWrite) await client.query("UPDATE commission_accounts SET balance_minor=balance_minor+$1,balance_usd_minor=balance_usd_minor+$2,updated_at=NOW() WHERE user_id=$3",[m.amount_minor,m.debited_usd_minor,m.user_id]);
+      else await client.query("UPDATE commission_accounts SET balance_minor=balance_minor+$1,updated_at=NOW() WHERE user_id=$2",[m.amount_minor,m.user_id]);
     }
     await client.query("UPDATE money_requests SET status=$1,reviewed_by=$2,review_note=$3,reviewed_at=NOW() WHERE id=$4",[parsed.data.decision,req.user.id,parsed.data.note||null,m.id]);
     await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES($1,$2,'money_request',$3,$4::jsonb)",[req.user.id,"money_request_"+parsed.data.decision,m.id,JSON.stringify({request_type:m.request_type,amount_minor:m.amount_minor})]);
