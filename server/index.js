@@ -12,7 +12,7 @@ const smmCoderRequest = require("./smmcoder").request;
 const smmCoderCategory = require("./smmcoder").categoryFor;
 const smmCoderServiceKind = require("./smmcoder").serviceKindFor;
 const smmCoderSelectBalanced = require("./smmcoder").selectBalancedServices;
-const { bdtMinorToUsdMinor } = require("./currency");
+const { bdtMinorToUsdMinor, proportionalRefundMinor } = require("./currency");
 
 const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: true } : false });
@@ -522,7 +522,7 @@ async function syncSmmCoderOrder(orderId,userId){
     const order=await client.query("SELECT charge_minor,charge_usd_minor,usd_to_bdt_rate_applied,quantity FROM orders WHERE id=$1 AND user_id=$2 AND status='processing' FOR UPDATE",[orderId,userId]);
     if(!order.rowCount){await client.query("COMMIT");return;}
     const remains=Number.isSafeInteger(rawRemains)&&rawRemains>=0?Math.min(rawRemains,Number(order.rows[0].quantity)):0;
-    const refund=BigInt(Math.floor(Number(order.rows[0].charge_minor)*remains/Number(order.rows[0].quantity)));
+    const refund=proportionalRefundMinor(order.rows[0].charge_minor,remains,order.rows[0].quantity);
     const refundUsd=order.rows[0].charge_usd_minor==null?null:BigInt(order.rows[0].charge_usd_minor)*BigInt(remains)/BigInt(order.rows[0].quantity);
     await client.query("UPDATE orders SET status='canceled',provider_remains=$1,updated_at=NOW() WHERE id=$2",[remains,orderId]);
     if(refund>0n){
