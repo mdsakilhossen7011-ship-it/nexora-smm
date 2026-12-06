@@ -571,12 +571,25 @@ if(isFFReseller&&process.env.FF_RESELLER_ORDERS_ENABLED!=="true"){await client.q
   if(isFF?(q<s.min_quantity||q%s.min_quantity!==0||q>s.min_quantity*10):(q<s.min_quantity||q>s.max_quantity)){await client.query("ROLLBACK");return res.status(400).json({error:"Quantity is outside the service limits."});}
   const packageCount=isFF?Math.floor(q/s.min_quantity):q;
   const charge=BigInt(Math.ceil(Number(s.price_per_1000_minor)*q/1000));
-  const wallet=await client.query("SELECT balance_minor FROM wallet_accounts WHERE user_id=$1 FOR UPDATE",[req.user.id]);
-  if(!wallet.rowCount||BigInt(wallet.rows[0].balance_minor)<charge){await client.query("ROLLBACK");return res.status(400).json({error:"Insufficient wallet balance."});}
-  const inserted=await client.query("INSERT INTO orders(id,user_id,service_id,target,quantity,charge_minor,status,provider_order_id) VALUES($1,$2,$3,$4,$5,$6,'processing',$7) ON CONFLICT(id) DO NOTHING RETURNING id,status,charge_minor,created_at",[orderId,req.user.id,s.id,isVoucher?"UNIPIN VOUCHER":parsed.data.target,q,charge.toString(),isFFReseller?orderId:null]);
+  const currencyState=await client.query("SELECT usd_to_bdt_rate,migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
+  const dualWrite=currencyState.rows[0]?.migration_state==="dual_write";
+  const appliedRate=dualWrite?Number(currencyState.rows[0].usd_to_bdt_rate):null;
+  const chargeUsd=dualWrite?bdtMinorToUsdMinor(charge,appliedRate):null;
+  const wallet=await client.query(dualWrite
+   ?"SELECT balance_minor,balance_usd_minor FROM wallet_accounts WHERE user_id=$1 FOR UPDATE"
+   :"SELECT balance_minor FROM wallet_accounts WHERE user_id=$1 FOR UPDATE",[req.user.id]);
+  if(!wallet.rowCount||BigInt(wallet.rows[0].balance_minor)<charge||(dualWrite&&(wallet.rows[0].balance_usd_minor==null||BigInt(wallet.rows[0].balance_usd_minor)<chargeUsd))){await client.query("ROLLBACK");return res.status(400).json({error:"Insufficient wallet balance."});}
+  const inserted=await client.query(
+   "INSERT INTO orders(id,user_id,service_id,target,quantity,charge_minor,charge_usd_minor,charge_currency,usd_to_bdt_rate_applied,status,provider_order_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'processing',$10) ON CONFLICT(id) DO NOTHING RETURNING id,status,charge_minor,created_at",
+   [orderId,req.user.id,s.id,isVoucher?"UNIPIN VOUCHER":parsed.data.target,q,charge.toString(),chargeUsd==null?null:chargeUsd.toString(),dualWrite?"USD":"BDT",appliedRate,isFFReseller?orderId:null]);
   if(!inserted.rowCount){await client.query("ROLLBACK");const existing=await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1 AND user_id=$2",[orderId,req.user.id]);return res.status(200).json({order:existing.rows[0],message:"This order request was already received. It will not be submitted again.",duplicate:true});}
-  await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor-$1,total_spent_minor=total_spent_minor+$1,updated_at=NOW() WHERE user_id=$2",[charge.toString(),req.user.id]);
-  await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note) VALUES($1,$2,'order_charge',$3,$4)",[req.user.id,(-charge).toString(),orderId,"Order charge"]);
+  if(dualWrite){
+   await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor-$1,total_spent_minor=total_spent_minor+$1,balance_usd_minor=balance_usd_minor-$2,total_spent_usd_minor=total_spent_usd_minor+$2,updated_at=NOW() WHERE user_id=$3 AND balance_usd_minor IS NOT NULL",[charge.toString(),chargeUsd.toString(),req.user.id]);
+   await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'order_charge',$3,$4,$5,'USD',$6)",[req.user.id,(-charge).toString(),orderId,"Order charge",(-chargeUsd).toString(),appliedRate]);
+  }else{
+   await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor-$1,total_spent_minor=total_spent_minor+$1,updated_at=NOW() WHERE user_id=$2",[charge.toString(),req.user.id]);
+   await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note) VALUES($1,$2,'order_charge',$3,$4)",[req.user.id,(-charge).toString(),orderId,"Order charge"]);
+  }
   await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES($1,$2,'order',$3,$4::jsonb)",[req.user.id,isFFReseller?"ff_reseller_order_queued":"order_submitted",orderId,JSON.stringify({provider:isFFReseller?"FF_RESELLER":null,tag:isFFReseller?providerId.slice("ffreseller:".length):null,isVoucher,requestId:orderId})]);
   await client.query("COMMIT");committed=true;orderRow=inserted.rows[0];
   if(isFFReseller)ffContext={tag:providerId.slice("ffreseller:".length),isVoucher,packageCount,target:parsed.data.target};
