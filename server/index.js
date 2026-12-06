@@ -725,8 +725,7 @@ app.post("/api/admin/orders/:id/cancel-refund",requireAuth,requireAdmin,asyncRou
     if(o.status!=="pending"){await client.query("ROLLBACK");return res.status(409).json({error:"Only pending orders can be canceled here. Check supplier status before changing any processing order."});}
     const amount=BigInt(o.charge_minor);
     if(amount>0n){
-      await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),updated_at=NOW() WHERE user_id=$2",[amount.toString(),o.user_id]);
-      await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'refund',$3,$4,$5,$6,'BDT',$7)",[o.user_id,amount.toString(),o.id,"Order cancellation refund: "+parsed.data.reason,req.user.id,o.charge_usd_minor||null,o.usd_to_bdt_rate_applied||null]);
+      await creditOrderRefund(client,{userId:o.user_id,orderId:o.id,amountBdtMinor:amount.toString(),amountUsdMinor:o.charge_usd_minor,rate:o.usd_to_bdt_rate_applied,note:"Order cancellation refund: "+parsed.data.reason,actorId:req.user.id});
     }
     const nextStatus=amount>0n?"refunded":"canceled";
     await client.query("UPDATE orders SET status=$1,updated_at=NOW() WHERE id=$2",[nextStatus,o.id]);
