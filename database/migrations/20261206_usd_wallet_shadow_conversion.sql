@@ -92,6 +92,11 @@ BEGIN
     RAISE EXCEPTION 'A successful currency conversion batch already exists. Refusing a second conversion.';
   END IF;
 
+  -- Freeze writes to all affected financial tables for the duration of this
+  -- transaction so no deposit/order/ledger entry can race the preflight.
+  LOCK TABLE wallet_accounts, commission_accounts, services, orders, wallet_ledger, money_requests
+    IN SHARE ROW EXCLUSIVE MODE;
+
   IF EXISTS (SELECT 1 FROM orders WHERE status NOT IN ('completed','canceled','refunded')) THEN
     RAISE EXCEPTION 'Conversion blocked: unsettled orders exist.';
   END IF;
