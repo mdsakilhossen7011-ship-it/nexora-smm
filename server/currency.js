@@ -27,4 +27,15 @@ function referralCommissionMinor(orderAmountMinor, commissionPercent) {
   const scaledPercent = BigInt(Math.round(percent * 100));
   return (amount * scaledPercent * 2n + BigInt(PERCENT_SCALE)) / (2n * BigInt(PERCENT_SCALE));
 }
-module.exports = { bdtMinorToUsdMinor, usdMinorToBdtMinor, rateToScaled, referralCommissionMinor };
+
+// Computes a proportional refund using integer arithmetic only.
+function proportionalRefundMinor(totalMinor, remainingQuantity, totalQuantity) {
+  const total = BigInt(totalMinor);
+  const remaining = BigInt(remainingQuantity);
+  const quantity = BigInt(totalQuantity);
+  if (total < 0n || remaining < 0n || quantity <= 0n || remaining > quantity) {
+    throw new RangeError("Invalid proportional refund inputs.");
+  }
+  return (total * remaining) / quantity;
+}
+module.exports = { proportionalRefundMinor, bdtMinorToUsdMinor, usdMinorToBdtMinor, rateToScaled, referralCommissionMinor };
