@@ -691,10 +691,10 @@ app.put("/api/admin/crypto-payment-settings",requireAuth,requireAdmin,asyncRoute
 app.get("/api/money-requests",requireAuth,asyncRoute(async(req,res)=>{
   await pool.query("INSERT INTO commission_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[req.user.id]);
   const [requests,commission]=await Promise.all([
-    pool.query("SELECT id,request_type,method,amount_minor,trx_id,account_number,crypto_amount,conversion_rate,status,review_note,created_at,reviewed_at FROM money_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.user.id]),
-    pool.query("SELECT balance_minor FROM commission_accounts WHERE user_id=$1",[req.user.id])
+    pool.query("SELECT id,request_type,method,amount_minor,amount_currency,credited_usd_minor,debited_usd_minor,usd_to_bdt_rate_applied,trx_id,account_number,crypto_amount,conversion_rate,status,review_note,created_at,reviewed_at FROM money_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.user.id]),
+    pool.query("SELECT balance_minor,balance_usd_minor FROM commission_accounts WHERE user_id=$1",[req.user.id])
   ]);
-  res.json({requests:requests.rows,commission_balance_minor:commission.rows[0].balance_minor});
+  const currency=await pool.query("SELECT wallet_currency,target_currency,usd_to_bdt_rate,migration_state FROM platform_currency_settings WHERE id=TRUE");res.json({requests:requests.rows,commission_balance_minor:commission.rows[0].balance_minor,commission_balance_usd_minor:commission.rows[0].balance_usd_minor,currency:currency.rows[0]||null});
 }));
 app.post("/api/money-requests/deposit",requireAuth,asyncRoute(async(req,res)=>{
   const parsed=z.object({method:z.enum(["bkash","nagad","usdt_bep20","binance_pay"]),amount:z.number().positive().max(50000),trxId:z.string().trim().min(6).max(120),accountNumber:z.string().trim().min(3).max(120)}).safeParse(req.body);
@@ -790,15 +790,15 @@ app.get("/api/admin/users",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
   const status=["active","blocked"].includes(req.query.status)?req.query.status:null;
   const term=search?("%"+search+"%"):null;
   const r=await pool.query(
-    "SELECT u.id,u.full_name,u.username,u.email,u.phone,u.status,u.created_at,w.balance_minor,w.total_spent_minor,COUNT(o.id)::int AS total_orders,COUNT(o.id) FILTER (WHERE o.status='completed')::int AS completed_orders FROM users u JOIN wallet_accounts w ON w.user_id=u.id LEFT JOIN orders o ON o.user_id=u.id WHERE u.role='user' AND ($1::text IS NULL OR (u.full_name ILIKE $1 OR u.username ILIKE $1 OR u.email ILIKE $1 OR COALESCE(u.phone,'') ILIKE $1)) AND ($2::text IS NULL OR u.status=$2) GROUP BY u.id,w.balance_minor,w.total_spent_minor ORDER BY u.created_at DESC LIMIT 200",
+    "SELECT u.id,u.full_name,u.username,u.email,u.phone,u.status,u.created_at,w.balance_minor,w.balance_usd_minor,w.total_spent_minor,w.total_spent_usd_minor,ca.balance_minor AS commission_balance_minor,ca.balance_usd_minor AS commission_balance_usd_minor,COUNT(o.id)::int AS total_orders,COUNT(o.id) FILTER (WHERE o.status='completed')::int AS completed_orders FROM users u JOIN wallet_accounts w ON w.user_id=u.id LEFT JOIN commission_accounts ca ON ca.user_id=u.id LEFT JOIN orders o ON o.user_id=u.id WHERE u.role='user' AND ($1::text IS NULL OR (u.full_name ILIKE $1 OR u.username ILIKE $1 OR u.email ILIKE $1 OR COALESCE(u.phone,'') ILIKE $1)) AND ($2::text IS NULL OR u.status=$2) GROUP BY u.id,w.balance_minor,w.balance_usd_minor,w.total_spent_minor,w.total_spent_usd_minor,ca.balance_minor,ca.balance_usd_minor ORDER BY u.created_at DESC LIMIT 200",
     [term,status]
   );
   res.json({users:r.rows});
 }));
 app.get("/api/admin/users/:id",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
-  const user=await pool.query("SELECT u.id,u.full_name,u.username,u.email,u.phone,u.status,u.role,u.created_at,w.balance_minor,w.total_spent_minor,COUNT(o.id)::int AS total_orders,COUNT(o.id) FILTER (WHERE o.status='completed')::int AS completed_orders FROM users u JOIN wallet_accounts w ON w.user_id=u.id LEFT JOIN orders o ON o.user_id=u.id WHERE u.id=$1 AND u.role='user' GROUP BY u.id,w.balance_minor,w.total_spent_minor",[req.params.id]);
+  const user=await pool.query("SELECT u.id,u.full_name,u.username,u.email,u.phone,u.status,u.role,u.created_at,w.balance_minor,w.balance_usd_minor,w.total_spent_minor,w.total_spent_usd_minor,ca.balance_minor AS commission_balance_minor,ca.balance_usd_minor AS commission_balance_usd_minor,COUNT(o.id)::int AS total_orders,COUNT(o.id) FILTER (WHERE o.status='completed')::int AS completed_orders FROM users u JOIN wallet_accounts w ON w.user_id=u.id LEFT JOIN commission_accounts ca ON ca.user_id=u.id LEFT JOIN orders o ON o.user_id=u.id WHERE u.id=$1 AND u.role='user' GROUP BY u.id,w.balance_minor,w.balance_usd_minor,w.total_spent_minor,w.total_spent_usd_minor,ca.balance_minor,ca.balance_usd_minor",[req.params.id]);
   if(!user.rowCount)return res.status(404).json({error:"User not found."});
-  const ledger=await pool.query("SELECT amount_minor,entry_type,note,created_at FROM wallet_ledger WHERE user_id=$1 ORDER BY created_at DESC LIMIT 10",[req.params.id]);
+  const ledger=await pool.query("SELECT amount_minor,amount_usd_minor,currency,usd_to_bdt_rate_applied,entry_type,note,created_at FROM wallet_ledger WHERE user_id=$1 ORDER BY created_at DESC LIMIT 10",[req.params.id]);
   res.json({user:user.rows[0],recent_activity:ledger.rows});
 }));
 app.post("/api/admin/users/:id/balance",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
