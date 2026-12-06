@@ -1,5 +1,6 @@
 const api=(window.NEXORA_API_URL||"/api");
 const money=(minor)=>"৳"+(Number(minor||0)/100).toFixed(2);
+const walletMoney=(user,bdtMinor,usdMinor)=>user?.currency_migration_state==="dual_write"&&usdMinor!=null?"$"+(Number(usdMinor)/100).toFixed(2):money(bdtMinor);
 async function request(path,options={}){const r=await fetch(api+path,{credentials:"include",...options});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||"Unable to load data.");return data}
 function row(title,sub,right){const el=document.createElement("div");el.className="data-row";const left=document.createElement("div");const strong=document.createElement("strong");strong.textContent=title;const small=document.createElement("small");small.textContent=sub||"";left.append(strong,small);const value=document.createElement("b");value.textContent=right||"";el.append(left,value);return el}
 
@@ -97,9 +98,9 @@ function setupDeveloperApi(){
  load();
 }
 
-async function init(){const message=document.getElementById("dashMessage");try{const me=await request("/me");const u=me.user;document.getElementById("userName").textContent=u.full_name.split(" ")[0];document.getElementById("fullName").textContent=u.full_name;document.getElementById("username").textContent=u.username;document.getElementById("email").textContent=u.email;document.getElementById("phone").textContent=u.phone||"Not added";document.getElementById("joined").textContent=new Date(u.created_at).toLocaleDateString();document.getElementById("balance").textContent=money(u.balance_minor);
-document.getElementById("profileUsername").textContent=(u.username||"NEXORA_MEMBER").toUpperCase();document.getElementById("profileUserId").textContent="User ID: NXM-"+String(u.id||"").replaceAll("-","").slice(0,6).toUpperCase();document.getElementById("profileRank").textContent=u.role==="admin"?"ADMIN":"MEMBER";document.getElementById("profileBalance").textContent=money(u.balance_minor);
-document.getElementById("editFullName").value=u.full_name||"";document.getElementById("editPhone").value=u.phone||"";document.getElementById("spent").textContent=money(u.total_spent_minor);document.getElementById("completed").textContent=String(u.completed_orders??0);
+async function init(){const message=document.getElementById("dashMessage");try{const me=await request("/me");const u=me.user;document.getElementById("userName").textContent=u.full_name.split(" ")[0];document.getElementById("fullName").textContent=u.full_name;document.getElementById("username").textContent=u.username;document.getElementById("email").textContent=u.email;document.getElementById("phone").textContent=u.phone||"Not added";document.getElementById("joined").textContent=new Date(u.created_at).toLocaleDateString();document.getElementById("balance").textContent=walletMoney(u,u.balance_minor,u.balance_usd_minor);
+document.getElementById("profileUsername").textContent=(u.username||"NEXORA_MEMBER").toUpperCase();document.getElementById("profileUserId").textContent="User ID: NXM-"+String(u.id||"").replaceAll("-","").slice(0,6).toUpperCase();document.getElementById("profileRank").textContent=u.role==="admin"?"ADMIN":"MEMBER";document.getElementById("profileBalance").textContent=walletMoney(u,u.balance_minor,u.balance_usd_minor);
+document.getElementById("editFullName").value=u.full_name||"";document.getElementById("editPhone").value=u.phone||"";document.getElementById("spent").textContent=walletMoney(u,u.total_spent_minor,u.total_spent_usd_minor);document.getElementById("completed").textContent=String(u.completed_orders??0);
 const [orders,ledger]=await Promise.all([request("/orders"),request("/wallet/ledger")]);
 const orderItems=Array.isArray(orders.orders)?orders.orders:[];
 const activeCount=orderItems.filter(o=>!["completed","cancelled","canceled","failed","refunded"].includes(String(o.status||"").toLowerCase())).length;
