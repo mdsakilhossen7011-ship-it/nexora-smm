@@ -18,7 +18,7 @@
 
 ## Migration sequence
 1. Take a fresh Neon backup and verify it can be restored.
-2. Apply `20261206_usd_wallet_preparation.sql` and verify that all original BDT values remain unchanged.
+2. Apply `20261206_usd_wallet_preparation.sql` and `20261207_referral_commission_ledger.sql`; verify that all original BDT values remain unchanged and the referral ledger table exists.
 3. Classify every service's `supplier_cost_currency` as BDT or USD and review resulting margins.
 4. Resolve all unsettled orders and pending money requests. Re-run preflight until service classification is complete and no financial blockers remain.
 5. Run the read-only preflight:
@@ -39,7 +39,7 @@
 - Read-only readiness preview for wallet/commission totals, service currency classification, unsettled orders, and pending deposits/withdrawals.
 - Conversion preflight also blocks enabled services whose USD selling price would round to zero cents per 1,000 units, preventing accidental free orders after cutover.
 - BigInt-safe currency and referral commission helpers with automated tests.
-- Additive schema preparation migration.
+- Additive schema preparation and referral commission ledger migrations.
 - Guarded one-time shadow-conversion SQL procedure with a read-only preflight, idempotency key, advisory lock, financial-table write locks, batch audit, and no live currency switch.
 - GitHub Actions workflow runs `npm test` and `npm run check`.
 
