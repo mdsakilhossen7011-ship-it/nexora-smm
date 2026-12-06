@@ -701,9 +701,7 @@ app.post("/api/admin/orders/:id/social-status",requireAuth,requireAdmin,asyncRou
     if(parsed.data.status==="refunded"){
       const amount=BigInt(o.charge_minor);
       if(amount>0n){
-        const wallet=await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),updated_at=NOW() WHERE user_id=$2 RETURNING user_id",[amount.toString(),o.user_id]);
-        if(!wallet.rowCount)throw new Error("Customer wallet account was not found; refund was not applied.");
-        await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'refund',$3,$4,$5,$6,'BDT',$7)",[o.user_id,amount.toString(),o.id,"Social order rejected and refunded: "+parsed.data.reason,req.user.id,o.charge_usd_minor||null,o.usd_to_bdt_rate_applied||null]);
+        await creditOrderRefund(client,{userId:o.user_id,orderId:o.id,amountBdtMinor:amount.toString(),amountUsdMinor:o.charge_usd_minor,rate:o.usd_to_bdt_rate_applied,note:"Social order rejected and refunded: "+parsed.data.reason,actorId:req.user.id});
       }
       refunded=amount.toString();
     }
