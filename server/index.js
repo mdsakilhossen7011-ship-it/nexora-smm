@@ -723,7 +723,7 @@ app.post("/api/admin/money-requests/:id/review",requireAuth,requireAdmin,asyncRo
     if(m.status!=="pending"){await client.query("ROLLBACK");return res.status(409).json({error:"This request has already been reviewed."});}
     if(parsed.data.decision==="approved"&&m.request_type==="deposit"){
       await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,updated_at=NOW() WHERE user_id=$2",[m.amount_minor,m.user_id]);
-      await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by) VALUES($1,$2,'deposit',$3,$4,$5)",[m.user_id,m.amount_minor,m.id,"Verified manual deposit",req.user.id]);
+      await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'deposit',$3,$4,$5,$6,'BDT',$7)",[m.user_id,m.amount_minor,m.id,"Verified manual deposit",req.user.id,m.credited_usd_minor||null,m.usd_to_bdt_rate_applied||null]);
     }
     if(parsed.data.decision==="rejected"&&m.request_type==="withdrawal"){
       await client.query("INSERT INTO commission_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[m.user_id]);
