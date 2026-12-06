@@ -106,3 +106,7 @@ CREATE TABLE IF NOT EXISTS currency_conversion_batches (
 );
 
 COMMIT;
+
+-- Track historical deposit/withdrawal request snapshots converted by the one-time batch.
+ALTER TABLE currency_conversion_batches
+  ADD COLUMN IF NOT EXISTS money_request_rows INTEGER NOT NULL DEFAULT 0;
