@@ -29,7 +29,7 @@ test("conversion preserves zero and never returns a negative amount",()=>{
   }
 });
 test("large USD amounts convert without Number precision loss",()=>{
-  assert.equal(usdMinorToBdtMinor("100000000000000000",128),128000000000000000n);
+  assert.equal(usdMinorToBdtMinor("100000000000000000",128),12800000000000000000n);
 });
 
 test("partial refunds use exact integer arithmetic for large order amounts",()=>{
