@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { bdtMinorToUsdMinor, usdMinorToBdtMinor, rateToScaled, referralCommissionMinor } = require("../server/currency");
+const { bdtMinorToUsdMinor, usdMinorToBdtMinor, rateToScaled, referralCommissionMinor, proportionalRefundMinor } = require("../server/currency");
 test("৳128.00 converts to exactly $1.00 at rate 128",()=>assert.equal(bdtMinorToUsdMinor(12800,128),100n));
 test("৳1.00 converts to $0.01 at rate 128 with nearest-cent rounding",()=>assert.equal(bdtMinorToUsdMinor(100,128),1n));
 test("$1.00 converts to ৳128.00 at rate 128",()=>assert.equal(usdMinorToBdtMinor(100,128),12800n));
@@ -30,4 +30,15 @@ test("conversion preserves zero and never returns a negative amount",()=>{
 });
 test("large USD amounts convert without Number precision loss",()=>{
   assert.equal(usdMinorToBdtMinor("100000000000000000",128),128000000000000000n);
+});
+
+test("partial refunds use exact integer arithmetic for large order amounts",()=>{
+  assert.equal(proportionalRefundMinor("9007199254740993",1,3),3002399751580331n);
+  assert.equal(proportionalRefundMinor("10001",1,3),3333n);
+  assert.equal(proportionalRefundMinor("10001",3,3),10001n);
+});
+test("partial refund rejects invalid quantities and negative amounts",()=>{
+  assert.throws(()=>proportionalRefundMinor(-1,1,2));
+  assert.throws(()=>proportionalRefundMinor(100,0,0));
+  assert.throws(()=>proportionalRefundMinor(100,3,2));
 });
