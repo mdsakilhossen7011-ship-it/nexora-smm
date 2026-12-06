@@ -142,12 +142,21 @@ BEGIN
   GET DIAGNOSTICS v_commission_rows = ROW_COUNT;
 
   UPDATE services
-  SET price_usd_minor = CASE WHEN category = 'free_fire' THEN NULL ELSE round(price_per_1000_minor::numeric / v_settings.usd_to_bdt_rate)::bigint END,
+  SET price_usd_minor = CASE
+        WHEN category = 'free_fire' THEN NULL
+        -- USD suppliers: preserve the supplier's USD rate and the configured
+        -- 7% markup. Do not derive USD from the legacy BDT display price,
+        -- which was converted using the supplier-sync rate (৳135), not the
+        -- platform wallet rate (default ৳128).
+        WHEN supplier_cost_currency = 'USD'
+          THEN CEIL(supplier_rate_usd_per_1000 * 100 * 1.07)::bigint
+        ELSE round(price_per_1000_minor::numeric / v_settings.usd_to_bdt_rate)::bigint
+      END,
       cost_usd_minor = CASE
         WHEN supplier_cost_currency = 'BDT'
           THEN round(cost_per_1000_minor::numeric / v_settings.usd_to_bdt_rate)::bigint
         WHEN supplier_cost_currency = 'USD'
-          THEN round(supplier_rate_usd_per_1000 * 100)::bigint
+          THEN CEIL(supplier_rate_usd_per_1000 * 100)::bigint
       END;
   GET DIAGNOSTICS v_service_rows = ROW_COUNT;
 
