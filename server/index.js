@@ -405,7 +405,7 @@ async function creditOrderRefund(client,{userId,orderId,amountBdtMinor,amountUsd
   ?await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),balance_usd_minor=balance_usd_minor+$2,total_spent_usd_minor=GREATEST(0,total_spent_usd_minor-$2),updated_at=NOW() WHERE user_id=$3 AND balance_usd_minor IS NOT NULL",[String(amountBdtMinor),usd.toString(),userId])
   :await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),updated_at=NOW() WHERE user_id=$2",[String(amountBdtMinor),userId]);
  if(updated.rowCount!==1)throw new Error("Wallet account or USD shadow balance missing; refund rolled back.");
- await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'refund',$3,$4,$5,$6,'BDT',$7)",[userId,String(amountBdtMinor),orderId,note,actorId,usd==null?null:usd.toString(),rate||null]);
+ await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'refund',$3,$4,$5,$6,$7,$8)",[userId,String(amountBdtMinor),orderId,note,actorId,usd==null?null:usd.toString(),dualWrite?"USD":"BDT",rate||null]);
 }
 async function refundFFResellerOrder(orderId,userId,note){
  const client=await pool.connect();
@@ -882,7 +882,7 @@ app.post("/api/admin/users/:id/balance",requireAuth,requireAdmin,asyncRoute(asyn
     }else{
       await client.query("UPDATE wallet_accounts SET balance_minor=$1,updated_at=NOW() WHERE user_id=$2",[next.toString(),req.params.id]);
     }
-    await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'admin_adjustment',$3,$4,$5,'BDT',$6)",[req.params.id,amountMinor.toString(),parsed.data.reason,req.user.id,dualWrite?usdDelta.toString():null,dualWrite?rate:null]);
+    await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'admin_adjustment',$3,$4,$5,$6,$7)",[req.params.id,amountMinor.toString(),parsed.data.reason,req.user.id,dualWrite?usdDelta.toString():null,dualWrite?"USD":"BDT",dualWrite?rate:null]);
     await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES($1,'user_balance_adjusted','user',$2,$3::jsonb)",[req.user.id,req.params.id,JSON.stringify({amount_minor:amountMinor.toString(),reason:parsed.data.reason})]);
     await client.query("COMMIT");
     res.json({ok:true,balance_minor:next.toString()});
