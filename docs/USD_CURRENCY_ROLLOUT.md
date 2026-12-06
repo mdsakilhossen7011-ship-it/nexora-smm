@@ -4,7 +4,7 @@
 - The production wallet remains BDT. The feature branch does not alter the live database or deploy to Render.
 - Existing BDT columns and historical source values are preserved.
 - The legacy `currency_settings.usd_to_bdt_rate` remains untouched because supplier pricing already uses it.
-- The one-time conversion procedure is deliberately blocked unless the application is explicitly in `dual_write` state.
+- The one-time shadow conversion runs while the application is still BDT-only in `prepared` state; it must finish before `dual_write` is enabled.
 
 ## Target behavior
 - Customer wallet, commission wallet, service selling prices, new orders, profit, and referral credit use USD minor units (100 cents = $1).
@@ -19,20 +19,20 @@
 ## Migration sequence
 1. Take a fresh Neon backup and verify it can be restored.
 2. Apply `20261206_usd_wallet_preparation.sql` and verify that all original BDT values remain unchanged.
-3. Deploy and verify complete dual-write behavior for every money path. This is a hard prerequisite; do not set `migration_state='dual_write'` before this is true.
-4. Classify every service's `supplier_cost_currency` as BDT or USD and review resulting margins.
+3. Classify every service's `supplier_cost_currency` as BDT or USD and review resulting margins.
+4. Resolve all unsettled orders and pending money requests. Re-run preflight until service classification is complete and no financial blockers remain.
 5. Run the read-only preflight:
    ```sql
    SELECT * FROM preview_usd_wallet_conversion();
    ```
-6. Resolve all unsettled orders and pending money requests. Re-run preflight until service classification is complete and no financial blockers remain.
-7. After dual-write is genuinely active, take another verified backup, then apply the conversion exactly once using a stable unique key:
+6. Take another verified backup, keep the application BDT-only, and apply the conversion exactly once in `prepared` state using a stable unique key:
    ```sql
    SELECT apply_usd_wallet_shadow_conversion('nexora-usd-wallet-2026-12-06', NULL);
    ```
    The procedure uses a transaction-scoped advisory lock, locks affected financial tables, refuses a second successful batch, stores the rate used, preserves all BDT source values, and writes an audit record. It leaves the live wallet currency as BDT.
-8. Reconcile converted wallet/commission totals and per-row counts against the batch record. Do not change `wallet_currency` to USD until every API, admin, customer UI, refund, referral, supplier, deposit, withdrawal, and external API path is verified.
-9. Perform a rollback rehearsal from backup before the separate final cutover to `usd_live`.
+7. Reconcile converted wallet/commission totals and per-row counts against the batch record.
+8. Only after the backfill is reconciled and every financial mutation path (including registration/account initialization and referral commission) has atomic dual-write coverage, deploy that code and explicitly enable `dual_write`.
+9. Observe and reconcile dual-write transactions, then perform a rollback rehearsal before any separate customer-facing `usd_live` cutover.
 
 ## Implemented in the feature branch
 - Admin-only platform exchange-rate API and System Settings editor, separate from supplier pricing.
@@ -44,7 +44,7 @@
 - GitHub Actions workflow runs `npm test` and `npm run check`.
 
 ## Not yet safe to execute
-- Complete application-wide dual-write and UI/API USD cutover are not yet finished.
+- Complete application-wide dual-write and UI/API USD cutover are not yet finished; account creation and referral award paths remain unaudited/incomplete.
 - Supplier currency classification and margin review have not been completed against production data.
 - No production database migration, conversion, merge to main, or Render deployment has occurred.
 - Do not run the conversion function until the prerequisites above are met.
