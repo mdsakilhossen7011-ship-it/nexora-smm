@@ -864,7 +864,7 @@ app.post("/api/admin/orders/:id/social-status",requireAuth,requireAdmin,asyncRou
   const client=await pool.connect();
   try{
     await client.query("BEGIN");
-    const found=await client.query("SELECT o.id,o.user_id,o.charge_minor,o.status,s.category FROM orders o JOIN services s ON s.id=o.service_id WHERE o.id=$1 FOR UPDATE OF o",[req.params.id]);
+    const found=await client.query("SELECT o.id,o.user_id,o.charge_minor,o.charge_usd_minor,o.usd_to_bdt_rate_applied,o.status,s.category FROM orders o JOIN services s ON s.id=o.service_id WHERE o.id=$1 FOR UPDATE OF o",[req.params.id]);
     if(!found.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"Order not found."});}
     const o=found.rows[0];
     if(!["facebook","instagram","tiktok","youtube","telegram"].includes(o.category)){await client.query("ROLLBACK");return res.status(400).json({error:"Manual social-order status is only available for Facebook, Instagram, TikTok, YouTube and Telegram orders."});}
@@ -875,7 +875,7 @@ app.post("/api/admin/orders/:id/social-status",requireAuth,requireAdmin,asyncRou
       if(amount>0n){
         const wallet=await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),updated_at=NOW() WHERE user_id=$2 RETURNING user_id",[amount.toString(),o.user_id]);
         if(!wallet.rowCount)throw new Error("Customer wallet account was not found; refund was not applied.");
-        await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by) VALUES($1,$2,'refund',$3,$4,$5)",[o.user_id,amount.toString(),o.id,"Social order rejected and refunded: "+parsed.data.reason,req.user.id]);
+        await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'refund',$3,$4,$5,$6,'BDT',$7)",[o.user_id,amount.toString(),o.id,"Social order rejected and refunded: "+parsed.data.reason,req.user.id,o.charge_usd_minor||null,o.usd_to_bdt_rate_applied||null]);
       }
       refunded=amount.toString();
     }
@@ -893,14 +893,14 @@ app.post("/api/admin/orders/:id/cancel-refund",requireAuth,requireAdmin,asyncRou
   const client=await pool.connect();
   try{
     await client.query("BEGIN");
-    const found=await client.query("SELECT id,user_id,charge_minor,status FROM orders WHERE id=$1 FOR UPDATE",[req.params.id]);
+    const found=await client.query("SELECT id,user_id,charge_minor,charge_usd_minor,usd_to_bdt_rate_applied,status FROM orders WHERE id=$1 FOR UPDATE",[req.params.id]);
     if(!found.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"Order not found."});}
     const o=found.rows[0];
     if(o.status!=="pending"){await client.query("ROLLBACK");return res.status(409).json({error:"Only pending orders can be canceled here. Check supplier status before changing any processing order."});}
     const amount=BigInt(o.charge_minor);
     if(amount>0n){
       await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),updated_at=NOW() WHERE user_id=$2",[amount.toString(),o.user_id]);
-      await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by) VALUES($1,$2,'refund',$3,$4,$5)",[o.user_id,amount.toString(),o.id,"Order cancellation refund: "+parsed.data.reason,req.user.id]);
+      await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'refund',$3,$4,$5,$6,'BDT',$7)",[o.user_id,amount.toString(),o.id,"Order cancellation refund: "+parsed.data.reason,req.user.id,o.charge_usd_minor||null,o.usd_to_bdt_rate_applied||null]);
     }
     const nextStatus=amount>0n?"refunded":"canceled";
     await client.query("UPDATE orders SET status=$1,updated_at=NOW() WHERE id=$2",[nextStatus,o.id]);
