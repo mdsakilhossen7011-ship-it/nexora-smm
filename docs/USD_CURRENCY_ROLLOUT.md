@@ -1,37 +1,48 @@
 # USD conversion rollout plan
 
 ## Current safety state
-- This is an additive preparation migration only.
-- The production wallet remains BDT until a separate, reviewed cutover.
-- The original BDT columns and historical records are not overwritten.
-- The existing `currency_settings.usd_to_bdt_rate` is intentionally untouched; it is currently used by supplier-rate pricing and must not be silently repurposed.
+- The production wallet remains BDT. The feature branch does not alter the live database or deploy to Render.
+- Existing BDT columns and historical source values are preserved.
+- The legacy `currency_settings.usd_to_bdt_rate` remains untouched because supplier pricing already uses it.
+- The one-time conversion procedure is deliberately blocked unless the application is explicitly in `dual_write` state.
 
 ## Target behavior
 - Customer wallet, commission wallet, service selling prices, new orders, profit, and referral credit use USD minor units (100 cents = $1).
 - Admin-configured USD/BDT rate starts at 128.0000.
-- bKash/Nagad/Rocket/upay deposits are entered and received in BDT; approval credits USD using the rate captured on that request.
-- Crypto flows must record their own quote/rate and must not be conflated with BDT mobile-wallet deposits.
+- bKash/Nagad/Rocket/upay deposits remain received in BDT; approval credits USD using the rate captured on that request.
+- Crypto flows retain their own quote/rate and are not conflated with BDT mobile-wallet deposits.
 - Each new order and withdrawal captures its exchange rate. Later rate edits never rewrite existing balances, orders, requests, or ledger entries.
-- Old BDT balances require a single conversion batch with a unique conversion key and audit record. No automatic conversion is permitted during deployment.
-- Supplier costs are classified by supplier: FF Reseller costs are BDT; SMMCoder supplier rates are USD. Never apply one blanket conversion to all service costs.
+- Old BDT balances require a single conversion batch with a unique conversion key and audit record.
+- Supplier costs are classified by supplier: FF Reseller costs are BDT; SMMCoder supplier rates are USD. No blanket conversion is permitted.
 
-## Required implementation phases
-1. Apply the additive migration on a verified database backup; confirm row counts and that all old BDT amounts are unchanged.
-2. Add dual-write APIs and tests. Do not change customer-facing currency yet.
-3. Classify all service supplier currencies and create USD selling prices; admin must review rounding and profit margins.
-4. Add an idempotent, transaction-locked one-time wallet/commission conversion batch. Preview totals first; require an explicit admin action to apply.
-5. Switch wallet, order, refund, partial-refund, referral, API, admin-adjustment, deposit, withdrawal, and UI formatting to USD.
-6. Verify with test accounts and a rollback rehearsal before changing production state to `usd_live`.
-
+## Migration sequence
+1. Take a fresh Neon backup and verify it can be restored.
+2. Apply `20261206_usd_wallet_preparation.sql` and verify that all original BDT values remain unchanged.
+3. Deploy and verify complete dual-write behavior for every money path. This is a hard prerequisite; do not set `migration_state='dual_write'` before this is true.
+4. Classify every service's `supplier_cost_currency` as BDT or USD and review resulting margins.
+5. Run the read-only preflight:
+   ```sql
+   SELECT * FROM preview_usd_wallet_conversion();
+   ```
+6. Resolve all unsettled orders and pending money requests. Re-run preflight until service classification is complete and no financial blockers remain.
+7. After dual-write is genuinely active, take another verified backup, then apply the conversion exactly once using a stable unique key:
+   ```sql
+   SELECT apply_usd_wallet_shadow_conversion('nexora-usd-wallet-2026-12-06', NULL);
+   ```
+   The procedure uses a transaction-scoped advisory lock, locks affected financial tables, refuses a second successful batch, stores the rate used, preserves all BDT source values, and writes an audit record. It leaves the live wallet currency as BDT.
+8. Reconcile converted wallet/commission totals and per-row counts against the batch record. Do not change `wallet_currency` to USD until every API, admin, customer UI, refund, referral, supplier, deposit, withdrawal, and external API path is verified.
+9. Perform a rollback rehearsal from backup before the separate final cutover to `usd_live`.
 
 ## Implemented in the feature branch
-- Admin-only platform exchange-rate API backed by a separate `platform_currency_settings` table.
-- Admin System Settings panel for the dedicated USD wallet rate, defaulting to ৳128 per USD after migration.
-- Read-only conversion-readiness preview for wallet/commission totals, service supplier-currency classification, and processing orders.
-- Integer/BigInt conversion helpers and automated unit tests.
+- Admin-only platform exchange-rate API and System Settings editor, separate from supplier pricing.
+- Read-only readiness preview for wallet/commission totals, service currency classification, unsettled orders, and pending deposits/withdrawals.
+- BigInt-safe currency and referral commission helpers with automated tests.
+- Additive schema preparation migration.
+- Guarded one-time shadow-conversion SQL procedure with a read-only preflight, idempotency key, advisory lock, financial-table write locks, batch audit, and no live currency switch.
 - GitHub Actions workflow runs `npm test` and `npm run check`.
 
-The rate editor and preview require the additive SQL migration to be applied first. The preview is informational only and does not move money.
-
-## Not yet implemented
-No live database migration, balance conversion, API currency cutover, frontend currency switch, or deployment is performed by this preparation commit.
+## Not yet safe to execute
+- Complete application-wide dual-write and UI/API USD cutover are not yet finished.
+- Supplier currency classification and margin review have not been completed against production data.
+- No production database migration, conversion, merge to main, or Render deployment has occurred.
+- Do not run the conversion function until the prerequisites above are met.
