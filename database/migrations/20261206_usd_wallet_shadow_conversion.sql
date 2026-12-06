@@ -38,7 +38,7 @@ AS $$
     (SELECT count(*) FROM commission_accounts),
     (SELECT COALESCE(sum(balance_minor::numeric),0) FROM commission_accounts),
     (SELECT count(*) FROM services),
-    (SELECT count(*) FROM services WHERE supplier_cost_currency IS NULL),
+    (SELECT count(*) FROM services WHERE enabled = TRUE AND supplier_cost_currency IS NULL),
     (SELECT count(*) FROM orders WHERE status NOT IN ('completed','canceled','refunded')),
     (SELECT count(*) FROM money_requests WHERE status = 'pending'),
     (SELECT count(*) FROM wallet_accounts WHERE balance_usd_minor IS NOT NULL OR usd_conversion_batch IS NOT NULL),
@@ -103,8 +103,8 @@ BEGIN
   IF EXISTS (SELECT 1 FROM money_requests WHERE status = 'pending') THEN
     RAISE EXCEPTION 'Conversion blocked: pending deposits or withdrawals exist.';
   END IF;
-  IF EXISTS (SELECT 1 FROM services WHERE supplier_cost_currency IS NULL) THEN
-    RAISE EXCEPTION 'Conversion blocked: classify every service supplier_cost_currency as BDT or USD first.';
+  IF EXISTS (SELECT 1 FROM services WHERE enabled = TRUE AND supplier_cost_currency IS NULL) THEN
+    RAISE EXCEPTION 'Conversion blocked: classify every enabled service supplier_cost_currency as BDT or USD first.';
   END IF;
   IF EXISTS (SELECT 1 FROM wallet_accounts WHERE balance_usd_minor IS NOT NULL OR usd_conversion_batch IS NOT NULL)
      OR EXISTS (SELECT 1 FROM commission_accounts WHERE balance_usd_minor IS NOT NULL OR usd_conversion_batch IS NOT NULL) THEN
