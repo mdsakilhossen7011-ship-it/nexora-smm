@@ -8,6 +8,7 @@
 
 ## Target behavior
 - Customer wallet, commission wallet, service selling prices, new orders, profit, and referral credit use USD minor units (100 cents = $1).
+- **Free Fire diamond/top-up prices are an explicit BDT exception:** customer-facing package prices and order amounts must remain in Bangladeshi taka (৳); never convert or relabel diamond prices as USD during the platform currency cutover. Keep the category clearly identified as `free_fire` and preserve the BDT supplier/payment amount.
 - Admin-configured USD/BDT rate starts at 128.0000.
 - bKash/Nagad/Rocket/upay deposits remain received in BDT; approval credits USD using the rate captured on that request.
 - Crypto flows retain their own quote/rate and are not conflated with BDT mobile-wallet deposits.
