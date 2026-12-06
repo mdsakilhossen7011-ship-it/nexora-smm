@@ -798,12 +798,24 @@ app.post("/api/admin/users/:id/balance",requireAuth,requireAdmin,asyncRoute(asyn
     await client.query("BEGIN");
     const user=await client.query("SELECT id FROM users WHERE id=$1 AND role='user' FOR UPDATE",[req.params.id]);
     if(!user.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"User not found."});}
-    const wallet=await client.query("SELECT balance_minor FROM wallet_accounts WHERE user_id=$1 FOR UPDATE",[req.params.id]);
+    const wallet=await client.query("SELECT balance_minor,balance_usd_minor FROM wallet_accounts WHERE user_id=$1 FOR UPDATE",[req.params.id]);
     if(!wallet.rowCount){await client.query("ROLLBACK");return res.status(409).json({error:"Wallet account is missing."});}
     const next=BigInt(wallet.rows[0].balance_minor)+amountMinor;
     if(next<0n){await client.query("ROLLBACK");return res.status(400).json({error:"This adjustment would make the user's balance negative."});}
-    await client.query("UPDATE wallet_accounts SET balance_minor=$1,updated_at=NOW() WHERE user_id=$2",[next.toString(),req.params.id]);
-    await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,note,created_by) VALUES($1,$2,'admin_adjustment',$3,$4)",[req.params.id,amountMinor.toString(),parsed.data.reason,req.user.id]);
+    const currency=await client.query("SELECT usd_to_bdt_rate,migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
+    const dualWrite=currency.rows[0]?.migration_state==="dual_write";
+    const rate=Number(currency.rows[0]?.usd_to_bdt_rate||128);
+    const usdDelta=bdtMinorToUsdMinor((amountMinor<0n?-amountMinor:amountMinor).toString(),rate)*(amountMinor<0n?-1n:1n);
+    let nextUsd=null;
+    if(dualWrite){
+      if(wallet.rows[0].balance_usd_minor==null){await client.query("ROLLBACK");return res.status(409).json({error:"USD shadow balance is not initialized; adjustment was not applied."});}
+      nextUsd=BigInt(wallet.rows[0].balance_usd_minor)+usdDelta;
+      if(nextUsd<0n){await client.query("ROLLBACK");return res.status(400).json({error:"This adjustment would make the user's USD balance negative."});}
+      await client.query("UPDATE wallet_accounts SET balance_minor=$1,balance_usd_minor=$2,updated_at=NOW() WHERE user_id=$3",[next.toString(),nextUsd.toString(),req.params.id]);
+    }else{
+      await client.query("UPDATE wallet_accounts SET balance_minor=$1,updated_at=NOW() WHERE user_id=$2",[next.toString(),req.params.id]);
+    }
+    await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'admin_adjustment',$3,$4,$5,'BDT',$6)",[req.params.id,amountMinor.toString(),parsed.data.reason,req.user.id,dualWrite?usdDelta.toString():null,dualWrite?rate:null]);
     await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES($1,'user_balance_adjusted','user',$2,$3::jsonb)",[req.user.id,req.params.id,JSON.stringify({amount_minor:amountMinor.toString(),reason:parsed.data.reason})]);
     await client.query("COMMIT");
     res.json({ok:true,balance_minor:next.toString()});
