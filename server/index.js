@@ -365,12 +365,12 @@ async function refundFFResellerOrder(orderId,userId,note){
  const client=await pool.connect();
  try{
   await client.query("BEGIN");
-  const updated=await client.query("UPDATE orders SET status='refunded',updated_at=NOW() WHERE id=$1 AND user_id=$2 AND status='processing' RETURNING charge_minor",[orderId,userId]);
+  const updated=await client.query("UPDATE orders SET status='refunded',updated_at=NOW() WHERE id=$1 AND user_id=$2 AND status='processing' RETURNING charge_minor,charge_usd_minor,usd_to_bdt_rate_applied",[orderId,userId]);
   if(!updated.rowCount){await client.query("COMMIT");return false;}
   const amount=updated.rows[0].charge_minor;
   const wallet=await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),updated_at=NOW() WHERE user_id=$2",[amount,userId]);
   if(wallet.rowCount!==1)throw new Error("Wallet account missing; refund transaction rolled back.");
-  await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note) VALUES($1,$2,'refund',$3,$4)",[userId,amount,orderId,note||"Automatic refund: FF Reseller rejected order"]);
+  await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'refund',$3,$4,$5,'BDT',$6)",[userId,amount,orderId,note||"Automatic refund: FF Reseller rejected order",updated.rows[0].charge_usd_minor||null,updated.rows[0].usd_to_bdt_rate_applied||null]);
   await client.query("COMMIT");
   return true;
  }catch(error){
@@ -497,12 +497,12 @@ async function refundSmmCoderOrder(orderId,userId,note){
  const client=await pool.connect();
  try{
   await client.query("BEGIN");
-  const updated=await client.query("UPDATE orders SET status='refunded',updated_at=NOW() WHERE id=$1 AND user_id=$2 AND status='processing' RETURNING charge_minor",[orderId,userId]);
+  const updated=await client.query("UPDATE orders SET status='refunded',updated_at=NOW() WHERE id=$1 AND user_id=$2 AND status='processing' RETURNING charge_minor,charge_usd_minor,usd_to_bdt_rate_applied",[orderId,userId]);
   if(!updated.rowCount){await client.query("COMMIT");return false;}
   const amount=updated.rows[0].charge_minor;
   const wallet=await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),updated_at=NOW() WHERE user_id=$2",[amount,userId]);
   if(wallet.rowCount!==1)throw new Error("Wallet account missing; refund transaction rolled back.");
-  await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note) VALUES($1,$2,'refund',$3,$4)",[userId,amount,orderId,note||"Automatic refund: SMMCoder rejected order"]);
+  await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'refund',$3,$4,$5,'BDT',$6)",[userId,amount,orderId,note||"Automatic refund: SMMCoder rejected order",updated.rows[0].charge_usd_minor||null,updated.rows[0].usd_to_bdt_rate_applied||null]);
   await client.query("COMMIT");return true;
  }catch(error){await client.query("ROLLBACK");console.error("SMMCoder refund failed:",error.message);throw error;}
  finally{client.release();}
@@ -564,12 +564,15 @@ if(isFFReseller&&process.env.FF_RESELLER_ORDERS_ENABLED!=="true"){await client.q
   if(isFF?(q<s.min_quantity||q%s.min_quantity!==0||q>s.min_quantity*10):(q<s.min_quantity||q>s.max_quantity)){await client.query("ROLLBACK");return res.status(400).json({error:"Quantity is outside the service limits."});}
   const packageCount=isFF?Math.floor(q/s.min_quantity):q;
   const charge=BigInt(Math.ceil(Number(s.price_per_1000_minor)*q/1000));
+  const platformRateResult=await client.query("SELECT usd_to_bdt_rate FROM platform_currency_settings WHERE id=TRUE");
+  const platformRate=Number(platformRateResult.rows[0]?.usd_to_bdt_rate||128);
+  const chargeUsdMinor=bdtMinorToUsdMinor(charge.toString(),platformRate);
   const wallet=await client.query("SELECT balance_minor FROM wallet_accounts WHERE user_id=$1 FOR UPDATE",[req.user.id]);
   if(!wallet.rowCount||BigInt(wallet.rows[0].balance_minor)<charge){await client.query("ROLLBACK");return res.status(400).json({error:"Insufficient wallet balance."});}
-  const inserted=await client.query("INSERT INTO orders(id,user_id,service_id,target,quantity,charge_minor,status,provider_order_id) VALUES($1,$2,$3,$4,$5,$6,'processing',$7) ON CONFLICT(id) DO NOTHING RETURNING id,status,charge_minor,created_at",[orderId,req.user.id,s.id,isVoucher?"UNIPIN VOUCHER":parsed.data.target,q,charge.toString(),isFFReseller?orderId:null]);
+  const inserted=await client.query("INSERT INTO orders(id,user_id,service_id,target,quantity,charge_minor,status,provider_order_id,charge_usd_minor,charge_currency,usd_to_bdt_rate_applied) VALUES($1,$2,$3,$4,$5,$6,'processing',$7,$8,'BDT',$9) ON CONFLICT(id) DO NOTHING RETURNING id,status,charge_minor,charge_usd_minor,charge_currency,usd_to_bdt_rate_applied,created_at",[orderId,req.user.id,s.id,isVoucher?"UNIPIN VOUCHER":parsed.data.target,q,charge.toString(),isFFReseller?orderId:null,chargeUsdMinor.toString(),platformRate]);
   if(!inserted.rowCount){await client.query("ROLLBACK");const existing=await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1 AND user_id=$2",[orderId,req.user.id]);return res.status(200).json({order:existing.rows[0],message:"This order request was already received. It will not be submitted again.",duplicate:true});}
   await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor-$1,total_spent_minor=total_spent_minor+$1,updated_at=NOW() WHERE user_id=$2",[charge.toString(),req.user.id]);
-  await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note) VALUES($1,$2,'order_charge',$3,$4)",[req.user.id,(-charge).toString(),orderId,"Order charge"]);
+  await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'order_charge',$3,$4,$5,'BDT',$6)",[req.user.id,(-charge).toString(),orderId,"Order charge",(-chargeUsdMinor).toString(),platformRate]);
   await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES($1,$2,'order',$3,$4::jsonb)",[req.user.id,isFFReseller?"ff_reseller_order_queued":"order_submitted",orderId,JSON.stringify({provider:isFFReseller?"FF_RESELLER":null,tag:isFFReseller?providerId.slice("ffreseller:".length):null,isVoucher,requestId:orderId})]);
   await client.query("COMMIT");committed=true;orderRow=inserted.rows[0];
   if(isFFReseller)ffContext={tag:providerId.slice("ffreseller:".length),isVoucher,packageCount,target:parsed.data.target};
