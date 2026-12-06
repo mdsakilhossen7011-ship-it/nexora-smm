@@ -11,3 +11,23 @@ test("large amounts use integer arithmetic without floating point balance math",
 test("5 percent referral commission is calculated in exact minor units",()=>assert.equal(referralCommissionMinor(10001,5),500n));
 test("referral commission rounds half up to the nearest minor unit",()=>assert.equal(referralCommissionMinor(1,50),1n));
 test("referral commission rejects negative amounts and rates above 50 percent",()=>{assert.throws(()=>referralCommissionMinor(-1,5));assert.throws(()=>referralCommissionMinor(100,51));});
+
+test("BDT to USD conversion rounds exact half-cent values upward",()=>{
+  assert.equal(bdtMinorToUsdMinor(64,128),1n);
+  assert.equal(bdtMinorToUsdMinor(63,128),0n);
+});
+test("USD to BDT conversion rounds exact half-paisa values upward",()=>{
+  assert.equal(usdMinorToBdtMinor(1,2),1n);
+  assert.equal(usdMinorToBdtMinor(1,3),0n);
+});
+test("conversion preserves zero and never returns a negative amount",()=>{
+  assert.equal(bdtMinorToUsdMinor(0,128),0n);
+  assert.equal(usdMinorToBdtMinor(0,128),0n);
+  for(let amount=1n;amount<=10000n;amount+=137n){
+    assert.ok(bdtMinorToUsdMinor(amount,128)>=0n);
+    assert.ok(usdMinorToBdtMinor(amount,128)>=0n);
+  }
+});
+test("large USD amounts convert without Number precision loss",()=>{
+  assert.equal(usdMinorToBdtMinor("100000000000000000",128),128000000000000000n);
+});
