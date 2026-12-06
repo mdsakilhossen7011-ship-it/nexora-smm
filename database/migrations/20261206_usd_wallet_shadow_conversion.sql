@@ -108,7 +108,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM services WHERE enabled = TRUE AND supplier_cost_currency IS NULL) THEN
     RAISE EXCEPTION 'Conversion blocked: classify every enabled service supplier_cost_currency as BDT or USD first.';
   END IF;
-  IF EXISTS (SELECT 1 FROM services WHERE enabled = TRUE AND supplier_cost_currency = 'USD' AND (supplier_rate_usd_per_1000 IS NULL OR supplier_rate_usd_per_1000 < 0)) THEN
+  IF EXISTS (SELECT 1 FROM services WHERE enabled = TRUE AND supplier_cost_currency = 'USD' AND (supplier_rate_usd_per_1000 IS NULL OR supplier_rate_usd_per_1000 <= 0)) THEN
     RAISE EXCEPTION 'Conversion blocked: every enabled USD supplier service must have a positive supplier_rate_usd_per_1000.';
   END IF;
   IF EXISTS (SELECT 1 FROM wallet_accounts WHERE balance_usd_minor IS NOT NULL OR usd_conversion_batch IS NOT NULL)
