@@ -12,7 +12,7 @@ const smmCoderRequest = require("./smmcoder").request;
 const smmCoderCategory = require("./smmcoder").categoryFor;
 const smmCoderServiceKind = require("./smmcoder").serviceKindFor;
 const smmCoderSelectBalanced = require("./smmcoder").selectBalancedServices;
-const { bdtMinorToUsdMinor, usdMinorToBdtMinor, proportionalRefundMinor, referralCommissionMinor } = require("./currency");
+const { bdtMinorToUsdMinor, usdMinorToBdtMinor, proportionalRefundMinor } = require("./currency");
 
 const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: true } : false });
@@ -372,30 +372,7 @@ async function initializeUserFinancialAccounts(client,userId){
  await client.query("INSERT INTO wallet_accounts(user_id,balance_usd_minor) VALUES($1,$2) ON CONFLICT(user_id) DO NOTHING",[userId,usdBalance]);
  await client.query("INSERT INTO commission_accounts(user_id,balance_usd_minor) VALUES($1,$2) ON CONFLICT(user_id) DO NOTHING",[userId,usdBalance]);
 }
-async function creditReferralCommission(client,orderId){
- const order=await client.query("SELECT o.id,o.user_id,o.charge_minor,o.charge_usd_minor,o.usd_to_bdt_rate_applied,u.referred_by FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=$1 FOR UPDATE OF o",[orderId]);
- if(!order.rowCount||!order.rows[0].referred_by)return {credited:false,reason:"no_referrer"};
- const settings=await client.query("SELECT commission_percent,enabled FROM referral_settings WHERE id=TRUE");
- if(!settings.rows[0]?.enabled)return {credited:false,reason:"disabled"};
- const percent=Number(settings.rows[0].commission_percent);
- const amountBdt=referralCommissionMinor(order.rows[0].charge_minor,percent);
- if(amountBdt<=0n)return {credited:false,reason:"zero_commission"};
- const currency=await client.query("SELECT migration_state,usd_to_bdt_rate FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
- const dualWrite=currency.rows[0]?.migration_state==="dual_write";
- const rate=dualWrite?Number(order.rows[0].usd_to_bdt_rate_applied||currency.rows[0].usd_to_bdt_rate):null;
- const amountUsd=dualWrite
-  ?(order.rows[0].charge_usd_minor==null?null:referralCommissionMinor(order.rows[0].charge_usd_minor,percent))
-  :null;
- if(dualWrite&&(amountUsd==null||!rate))throw new Error("Referral commission USD snapshot is missing; order completion rolled back.");
- await client.query("INSERT INTO commission_accounts(user_id,balance_usd_minor) VALUES($1,$2) ON CONFLICT(user_id) DO NOTHING",[order.rows[0].referred_by,dualWrite?0:null]);
- const inserted=await client.query("INSERT INTO referral_commission_ledger(order_id,referrer_user_id,referred_user_id,amount_bdt_minor,amount_usd_minor,currency,usd_to_bdt_rate_applied,commission_percent) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(order_id) DO NOTHING RETURNING id",[orderId,order.rows[0].referred_by,order.rows[0].user_id,amountBdt.toString(),amountUsd==null?null:amountUsd.toString(),dualWrite?"USD":"BDT",rate,percent]);
- if(!inserted.rowCount)return {credited:false,reason:"already_credited"};
- const updated=dualWrite
-  ?await client.query("UPDATE commission_accounts SET balance_minor=balance_minor+$1,balance_usd_minor=balance_usd_minor+$2,updated_at=NOW() WHERE user_id=$3 AND balance_usd_minor IS NOT NULL",[amountBdt.toString(),amountUsd.toString(),order.rows[0].referred_by])
-  :await client.query("UPDATE commission_accounts SET balance_minor=balance_minor+$1,updated_at=NOW() WHERE user_id=$2",[amountBdt.toString(),order.rows[0].referred_by]);
- if(updated.rowCount!==1)throw new Error("Referrer commission account or USD shadow balance missing; order completion rolled back.");
- return {credited:true,amount_bdt_minor:amountBdt.toString(),amount_usd_minor:amountUsd==null?null:amountUsd.toString()};
-}
+
 async function creditOrderRefund(client,{userId,orderId,amountBdtMinor,amountUsdMinor,rate,note,actorId=null}){
  const state=await client.query("SELECT migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
  const dualWrite=state.rows[0]?.migration_state==="dual_write";
@@ -560,7 +537,6 @@ async function syncSmmCoderOrder(orderId,userId){
    try{
     await client.query("BEGIN");
     const completed=await client.query("UPDATE orders SET status='completed',provider_remains=0,updated_at=NOW() WHERE id=$1 AND user_id=$2 AND status='processing' RETURNING id",[orderId,userId]);
-    if(completed.rowCount)await creditReferralCommission(client,orderId);
     await client.query("COMMIT");
    }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
   }else if(status==="canceled"||status==="cancelled"||status==="partial"){
@@ -678,7 +654,6 @@ if(isFFReseller&&process.env.FF_RESELLER_ORDERS_ENABLED!=="true"){await client.q
     try{
      await completionClient.query("BEGIN");
      const completed=await completionClient.query("UPDATE orders SET target=CASE WHEN $2::text IS NULL THEN target ELSE $2 END,status='completed',updated_at=NOW() WHERE id=$1 AND status='processing' RETURNING id",[orderId,voucherPayload?"UNIPIN CODE: "+voucherPayload:null]);
-     if(completed.rowCount)await creditReferralCommission(completionClient,orderId);
      await completionClient.query("COMMIT");
     }catch(error){await completionClient.query("ROLLBACK");throw error;}finally{completionClient.release();}
    }
@@ -960,7 +935,6 @@ app.post("/api/admin/orders/:id/confirm-delivered",requireAuth,requireAdmin,asyn
   if(order.status!=="processing"){await client.query("ROLLBACK");return res.status(409).json({error:"Only a processing order can be reconciled."});}
   const updated=await client.query("UPDATE orders SET status='completed',updated_at=NOW() WHERE id=$1 AND status='processing' RETURNING id",[order.id]);
   if(!updated.rowCount){await client.query("ROLLBACK");return res.status(409).json({error:"Order status changed. Refresh and review it again."});}
-  await creditReferralCommission(client,order.id);
   await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES($1,'ff_reseller_delivery_customer_confirmed','order',$2,$3::jsonb)",[req.user.id,order.id,JSON.stringify({provider_order_id:order.provider_order_id,customer_confirmation:parsed.data.reason})]);
   await client.query("COMMIT");
   res.json({ok:true,status:"completed"});
@@ -988,7 +962,6 @@ app.post("/api/admin/orders/:id/social-status",requireAuth,requireAdmin,asyncRou
     }
     const updated=await client.query("UPDATE orders SET status=$1,updated_at=NOW() WHERE id=$2 AND status=$3 RETURNING id,status", [parsed.data.status,o.id,o.status]);
     if(!updated.rowCount){await client.query("ROLLBACK");return res.status(409).json({error:"Order status changed. Refresh and try again."});}
-    if(parsed.data.status==="completed")await creditReferralCommission(client,o.id);
     await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES($1,$2,'order',$3,$4::jsonb)",[req.user.id,parsed.data.status==="completed"?"social_order_marked_completed":"social_order_rejected_refunded",o.id,JSON.stringify({category:o.category,previous_status:o.status,status:parsed.data.status,reason:parsed.data.reason,refunded_minor:refunded})]);
     await client.query("COMMIT");
     res.json({ok:true,status:parsed.data.status,refunded_minor:refunded});
