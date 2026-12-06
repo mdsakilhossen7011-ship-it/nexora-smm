@@ -519,15 +519,16 @@ async function syncSmmCoderOrder(orderId,userId){
    const client=await pool.connect();
    try{
     await client.query("BEGIN");
-    const order=await client.query("SELECT charge_minor,quantity FROM orders WHERE id=$1 AND user_id=$2 AND status='processing' FOR UPDATE",[orderId,userId]);
+    const order=await client.query("SELECT charge_minor,charge_usd_minor,usd_to_bdt_rate_applied,quantity FROM orders WHERE id=$1 AND user_id=$2 AND status='processing' FOR UPDATE",[orderId,userId]);
     if(!order.rowCount){await client.query("COMMIT");return;}
     const remains=Number.isSafeInteger(rawRemains)&&rawRemains>=0?Math.min(rawRemains,Number(order.rows[0].quantity)):0;
     const refund=BigInt(Math.floor(Number(order.rows[0].charge_minor)*remains/Number(order.rows[0].quantity)));
+    const refundUsd=order.rows[0].charge_usd_minor==null?null:BigInt(order.rows[0].charge_usd_minor)*BigInt(remains)/BigInt(order.rows[0].quantity);
     await client.query("UPDATE orders SET status='canceled',provider_remains=$1,updated_at=NOW() WHERE id=$2",[remains,orderId]);
     if(refund>0n){
      const wallet=await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),updated_at=NOW() WHERE user_id=$2",[refund.toString(),userId]);
      if(wallet.rowCount!==1)throw new Error("Wallet account missing; provider cancellation refund rolled back.");
-     await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note) VALUES($1,$2,'refund',$3,$4)",[userId,refund.toString(),orderId,"SMMCoder cancellation/partial-delivery refund"]);
+     await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'refund',$3,$4,$5,'BDT',$6)",[userId,refund.toString(),orderId,"SMMCoder cancellation/partial-delivery refund",refundUsd?.toString()||null,order.rows[0].usd_to_bdt_rate_applied||null]);
     }
     await client.query("COMMIT");
    }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
