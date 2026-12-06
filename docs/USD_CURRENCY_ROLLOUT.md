@@ -36,6 +36,7 @@
 ## Implemented in the feature branch
 - Admin-only platform exchange-rate API and System Settings editor, separate from supplier pricing.
 - Read-only readiness preview for wallet/commission totals, service currency classification, unsettled orders, and pending deposits/withdrawals.
+- Conversion preflight also blocks enabled services whose USD selling price would round to zero cents per 1,000 units, preventing accidental free orders after cutover.
 - BigInt-safe currency and referral commission helpers with automated tests.
 - Additive schema preparation migration.
 - Guarded one-time shadow-conversion SQL procedure with a read-only preflight, idempotency key, advisory lock, financial-table write locks, batch audit, and no live currency switch.
