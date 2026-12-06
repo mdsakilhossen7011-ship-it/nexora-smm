@@ -16,9 +16,9 @@ test("BDT to USD conversion rounds exact half-cent values upward",()=>{
   assert.equal(bdtMinorToUsdMinor(64,128),1n);
   assert.equal(bdtMinorToUsdMinor(63,128),0n);
 });
-test("USD to BDT conversion rounds exact half-paisa values upward",()=>{
-  assert.equal(usdMinorToBdtMinor(1,2),1n);
-  assert.equal(usdMinorToBdtMinor(1,3),0n);
+test("USD to BDT conversion uses exact integer rate scaling",()=>{
+  assert.equal(usdMinorToBdtMinor(1,3),3n);
+  assert.equal(usdMinorToBdtMinor(100,128),12800n);
 });
 test("conversion preserves zero and never returns a negative amount",()=>{
   assert.equal(bdtMinorToUsdMinor(0,128),0n);
