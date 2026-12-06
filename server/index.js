@@ -674,7 +674,7 @@ app.post("/api/v2",publicApiLimiter,asyncRoute(async(req,res)=>{
   const fakeRes={statusCode:200,payload:null,status(code){this.statusCode=code;return this;},json(data){this.payload=data;return this;}};
   await createOrder({user:{id:apiUser.id},body:{serviceId,quantity,target}},fakeRes);const payload=fakeRes.payload||{};
   if(fakeRes.statusCode>=400)return res.status(fakeRes.statusCode).json({error:payload.error||payload.message||"Order could not be submitted.",refunded:Boolean(payload.refunded)});
-  return res.status(200).json({order:payload.order?.id,status:payload.order?.status||"processing",charge:Number(payload.order?.charge_minor||0)/100,currency:"BDT",message:payload.message||"Order accepted."});
+  const orderCurrency=payload.order?.charge_currency==="USD"&&payload.order?.charge_usd_minor!=null;return res.status(200).json({order:payload.order?.id,status:payload.order?.status||"processing",charge:Number(orderCurrency?payload.order.charge_usd_minor:payload.order?.charge_minor||0)/100,currency:orderCurrency?"USD":"BDT",message:payload.message||"Order accepted."});
  }
  return res.status(400).json({error:"Invalid action. Use services, balance, add or status."});
 }));
