@@ -343,7 +343,7 @@ app.delete("/api/developer/api-key",requireAuth,asyncRoute(async(req,res)=>{
  res.json({ok:true});
 }));
 app.get("/api/me",requireAuth,asyncRoute(async(req,res)=>{
-  const result=await pool.query("SELECT u.id,u.full_name,u.username,u.email,u.phone,u.role,u.created_at,w.balance_minor,w.total_spent_minor,(SELECT COUNT(*) FROM orders o WHERE o.user_id=u.id AND o.status='completed') AS completed_orders FROM users u JOIN wallet_accounts w ON w.user_id=u.id WHERE u.id=$1",[req.user.id]);
+  const result=await pool.query("SELECT u.id,u.full_name,u.username,u.email,u.phone,u.role,u.created_at,w.balance_minor,w.total_spent_minor,w.balance_usd_minor,w.total_spent_usd_minor,COALESCE(p.migration_state,'not_prepared') AS currency_migration_state,COALESCE(p.usd_to_bdt_rate,128) AS usd_to_bdt_rate,(SELECT COUNT(*) FROM orders o WHERE o.user_id=u.id AND o.status='completed') AS completed_orders FROM users u JOIN wallet_accounts w ON w.user_id=u.id LEFT JOIN platform_currency_settings p ON p.id=TRUE WHERE u.id=$1",[req.user.id]);
   res.json({user:result.rows[0]});
 }));
 app.patch("/api/me",requireAuth,asyncRoute(async(req,res)=>{
