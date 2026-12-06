@@ -361,6 +361,17 @@ app.get("/api/public/recent-orders",asyncRoute(async(_req,res)=>{
  const result=await pool.query("SELECT s.name AS service_name,o.created_at FROM orders o JOIN services s ON s.id=o.service_id WHERE s.category='free_fire' AND o.status='completed' AND o.created_at>NOW()-INTERVAL '24 hours' ORDER BY o.created_at DESC LIMIT 8");
  res.set("Cache-Control","public, max-age=30").json({orders:result.rows.map(row=>({service_name:row.service_name,time_label:Math.max(1,Math.floor((Date.now()-new Date(row.created_at).getTime())/60000))+" min ago"}))});
 }));
+async function creditOrderRefund(client,{userId,orderId,amountBdtMinor,amountUsdMinor,rate,note,actorId=null}){
+ const state=await client.query("SELECT migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
+ const dualWrite=state.rows[0]?.migration_state==="dual_write";
+ const usd=amountUsdMinor==null?null:BigInt(amountUsdMinor);
+ if(dualWrite&&(usd==null||!rate))throw new Error("Original order USD amount/rate missing; refund rolled back.");
+ const updated=dualWrite
+  ?await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),balance_usd_minor=balance_usd_minor+$2,total_spent_usd_minor=GREATEST(0,total_spent_usd_minor-$2),updated_at=NOW() WHERE user_id=$3 AND balance_usd_minor IS NOT NULL",[String(amountBdtMinor),usd.toString(),userId])
+  :await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),updated_at=NOW() WHERE user_id=$2",[String(amountBdtMinor),userId]);
+ if(updated.rowCount!==1)throw new Error("Wallet account or USD shadow balance missing; refund rolled back.");
+ await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'refund',$3,$4,$5,$6,'BDT',$7)",[userId,String(amountBdtMinor),orderId,note,actorId,usd==null?null:usd.toString(),rate||null]);
+}
 async function refundFFResellerOrder(orderId,userId,note){
  const client=await pool.connect();
  try{
@@ -368,9 +379,7 @@ async function refundFFResellerOrder(orderId,userId,note){
   const updated=await client.query("UPDATE orders SET status='refunded',updated_at=NOW() WHERE id=$1 AND user_id=$2 AND status='processing' RETURNING charge_minor,charge_usd_minor,usd_to_bdt_rate_applied",[orderId,userId]);
   if(!updated.rowCount){await client.query("COMMIT");return false;}
   const amount=updated.rows[0].charge_minor;
-  const wallet=await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),updated_at=NOW() WHERE user_id=$2",[amount,userId]);
-  if(wallet.rowCount!==1)throw new Error("Wallet account missing; refund transaction rolled back.");
-  await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'refund',$3,$4,$5,'BDT',$6)",[userId,amount,orderId,note||"Automatic refund: FF Reseller rejected order",updated.rows[0].charge_usd_minor||null,updated.rows[0].usd_to_bdt_rate_applied||null]);
+  await creditOrderRefund(client,{userId,orderId,amountBdtMinor:amount,amountUsdMinor:updated.rows[0].charge_usd_minor,rate:updated.rows[0].usd_to_bdt_rate_applied,note:note||"Automatic refund: FF Reseller rejected order"});
   await client.query("COMMIT");
   return true;
  }catch(error){
@@ -500,9 +509,7 @@ async function refundSmmCoderOrder(orderId,userId,note){
   const updated=await client.query("UPDATE orders SET status='refunded',updated_at=NOW() WHERE id=$1 AND user_id=$2 AND status='processing' RETURNING charge_minor,charge_usd_minor,usd_to_bdt_rate_applied",[orderId,userId]);
   if(!updated.rowCount){await client.query("COMMIT");return false;}
   const amount=updated.rows[0].charge_minor;
-  const wallet=await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),updated_at=NOW() WHERE user_id=$2",[amount,userId]);
-  if(wallet.rowCount!==1)throw new Error("Wallet account missing; refund transaction rolled back.");
-  await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'refund',$3,$4,$5,'BDT',$6)",[userId,amount,orderId,note||"Automatic refund: SMMCoder rejected order",updated.rows[0].charge_usd_minor||null,updated.rows[0].usd_to_bdt_rate_applied||null]);
+  await creditOrderRefund(client,{userId,orderId,amountBdtMinor:amount,amountUsdMinor:updated.rows[0].charge_usd_minor,rate:updated.rows[0].usd_to_bdt_rate_applied,note:note||"Automatic refund: SMMCoder rejected order"});
   await client.query("COMMIT");return true;
  }catch(error){await client.query("ROLLBACK");console.error("SMMCoder refund failed:",error.message);throw error;}
  finally{client.release();}
@@ -526,228 +533,8 @@ async function syncSmmCoderOrder(orderId,userId){
     const refundUsd=order.rows[0].charge_usd_minor==null?null:BigInt(order.rows[0].charge_usd_minor)*BigInt(remains)/BigInt(order.rows[0].quantity);
     await client.query("UPDATE orders SET status='canceled',provider_remains=$1,updated_at=NOW() WHERE id=$2",[remains,orderId]);
     if(refund>0n){
-     const wallet=await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,total_spent_minor=GREATEST(0,total_spent_minor-$1),updated_at=NOW() WHERE user_id=$2",[refund.toString(),userId]);
-     if(wallet.rowCount!==1)throw new Error("Wallet account missing; provider cancellation refund rolled back.");
-     await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'refund',$3,$4,$5,'BDT',$6)",[userId,refund.toString(),orderId,"SMMCoder cancellation/partial-delivery refund",refundUsd?.toString()||null,order.rows[0].usd_to_bdt_rate_applied||null]);
-    }
-    await client.query("COMMIT");
-   }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
-  }else if(Number.isSafeInteger(rawRemains)&&rawRemains>=0){
-   await pool.query("UPDATE orders SET provider_remains=$1,updated_at=NOW() WHERE id=$2 AND user_id=$3 AND status='processing'",[rawRemains,orderId,userId]);
-  }
- }catch(error){console.warn("SMMCoder order status check failed:",{orderId,message:error.message});}
-}
-async function createOrder(req,res){
- const parsed=z.object({serviceId:z.string().uuid(),requestId:z.string().uuid().optional(),target:z.string().trim().max(500).optional().default(""),quantity:z.number().int().positive()}).safeParse(req.body);
- if(!parsed.success)return res.status(400).json({error:"Invalid order details."});
- const orderId=parsed.data.requestId||crypto.randomUUID();
- const client=await pool.connect();let committed=false;let orderRow=null;let ffContext=null;let smmContext=null;
- try{
-  await client.query("BEGIN");
-  const prior=await client.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1 AND user_id=$2",[orderId,req.user.id]);
-  if(prior.rowCount){await client.query("COMMIT");return res.status(200).json({order:prior.rows[0],message:"This order request was already received. It will not be submitted again.",duplicate:true});}
-  const svc=await client.query("SELECT * FROM services WHERE id=$1 AND enabled=true FOR UPDATE",[parsed.data.serviceId]);
-  if(!svc.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"Service unavailable."});}
-  const s=svc.rows[0],q=parsed.data.quantity,isFF=s.category==="free_fire",providerId=String(s.provider_service_id||""),isSmmCoder=!isFF&&providerId.startsWith("smmcoder:");
-  if(!isFF&&parsed.data.target.trim().length<2){await client.query("ROLLBACK");return res.status(400).json({error:"Enter a valid target for this service."});}
-  const isFFReseller=isFF&&providerId.startsWith("ffreseller:");
-    if(!isFF&&!isSmmCoder){await client.query("ROLLBACK");return res.status(503).json({error:"This service has no verified supplier route. No balance was deducted."});}
-  if(isSmmCoder&&!process.env.SMM_PROVIDER_API_KEY){await client.query("ROLLBACK");return res.status(503).json({error:"SMMCoder API key is not configured. No balance was deducted."});}
-if(isFFReseller&&process.env.FF_RESELLER_ORDERS_ENABLED!=="true"){await client.query("ROLLBACK");return res.status(503).json({error:"FF Reseller orders are not enabled yet. No balance was deducted."});}
-  if(isFFReseller&&!process.env.FF_RESELLER_API_KEY){await client.query("ROLLBACK");return res.status(503).json({error:"FF Reseller API key is not configured. No balance was deducted."});}
-  if(!isFFReseller&&!isSmmCoder&&process.env.ORDER_FULFILMENT_ENABLED!=="true"){await client.query("ROLLBACK");return res.status(503).json({error:"Ordering is temporarily disabled until a verified supplier fulfilment workflow is configured. No balance was deducted."});}
-  const isVoucher=isFFReseller&&providerId.startsWith("ffreseller:U");
-  if(isFFReseller&&BigInt(s.price_per_1000_minor)<=BigInt(s.cost_per_1000_minor||0)){await client.query("ROLLBACK");return res.status(400).json({error:"Admin must set a customer selling price above the supplier cost before this package can be ordered. No balance was deducted."});}
-  if(isVoucher){await client.query("ROLLBACK");return res.status(503).json({error:"UniPin voucher ordering is temporarily unavailable until supplier order tracking and secure code delivery are verified. No balance was deducted."});}
-  if(isVoucher&&process.env.FF_RESELLER_VOUCHERS_ENABLED!=="true"){await client.query("ROLLBACK");return res.status(503).json({error:"UniPin voucher orders are not enabled until supplier delivery and status handling are verified. No balance was deducted."});}
-  if(isFFReseller&&!isVoucher&&!/^[0-9]{6,12}$/.test(parsed.data.target)){await client.query("ROLLBACK");return res.status(400).json({error:"Enter a valid 6–12 digit Free Fire Player UID."});}
-  if(!isFFReseller&&isFF&&!/^[0-9]{5,12}$/.test(parsed.data.target)){await client.query("ROLLBACK");return res.status(400).json({error:"Enter a valid 5–12 digit Free Fire Player UID."});}
-  if(isFF?(q<s.min_quantity||q%s.min_quantity!==0||q>s.min_quantity*10):(q<s.min_quantity||q>s.max_quantity)){await client.query("ROLLBACK");return res.status(400).json({error:"Quantity is outside the service limits."});}
-  const packageCount=isFF?Math.floor(q/s.min_quantity):q;
-  const charge=BigInt(Math.ceil(Number(s.price_per_1000_minor)*q/1000));
-  const platformRateResult=await client.query("SELECT usd_to_bdt_rate,migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
-  const platformRate=Number(platformRateResult.rows[0]?.usd_to_bdt_rate||128);
-  const dualWrite=platformRateResult.rows[0]?.migration_state==="dual_write";
-  const chargeUsdMinor=bdtMinorToUsdMinor(charge.toString(),platformRate);
-  const wallet=await client.query("SELECT balance_minor,balance_usd_minor FROM wallet_accounts WHERE user_id=$1 FOR UPDATE",[req.user.id]);
-  if(!wallet.rowCount||BigInt(wallet.rows[0].balance_minor)<charge){await client.query("ROLLBACK");return res.status(400).json({error:"Insufficient wallet balance."});}
-  if(dualWrite&&(wallet.rows[0].balance_usd_minor==null||BigInt(wallet.rows[0].balance_usd_minor)<chargeUsdMinor)){await client.query("ROLLBACK");return res.status(400).json({error:"Insufficient USD wallet balance or USD shadow balance is not initialized."});}
-  const inserted=await client.query("INSERT INTO orders(id,user_id,service_id,target,quantity,charge_minor,status,provider_order_id,charge_usd_minor,charge_currency,usd_to_bdt_rate_applied) VALUES($1,$2,$3,$4,$5,$6,'processing',$7,$8,'BDT',$9) ON CONFLICT(id) DO NOTHING RETURNING id,status,charge_minor,charge_usd_minor,charge_currency,usd_to_bdt_rate_applied,created_at",[orderId,req.user.id,s.id,isVoucher?"UNIPIN VOUCHER":parsed.data.target,q,charge.toString(),isFFReseller?orderId:null,chargeUsdMinor.toString(),platformRate]);
-  if(!inserted.rowCount){await client.query("ROLLBACK");const existing=await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1 AND user_id=$2",[orderId,req.user.id]);return res.status(200).json({order:existing.rows[0],message:"This order request was already received. It will not be submitted again.",duplicate:true});}
-  if(dualWrite){
-    await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor-$1,total_spent_minor=total_spent_minor+$1,balance_usd_minor=balance_usd_minor-$2,total_spent_usd_minor=total_spent_usd_minor+$2,updated_at=NOW() WHERE user_id=$3",[charge.toString(),chargeUsdMinor.toString(),req.user.id]);
-  }else{
-    await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor-$1,total_spent_minor=total_spent_minor+$1,updated_at=NOW() WHERE user_id=$2",[charge.toString(),req.user.id]);
-  }
-  await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'order_charge',$3,$4,$5,'BDT',$6)",[req.user.id,(-charge).toString(),orderId,"Order charge",(-chargeUsdMinor).toString(),platformRate]);
-  await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES($1,$2,'order',$3,$4::jsonb)",[req.user.id,isFFReseller?"ff_reseller_order_queued":"order_submitted",orderId,JSON.stringify({provider:isFFReseller?"FF_RESELLER":null,tag:isFFReseller?providerId.slice("ffreseller:".length):null,isVoucher,requestId:orderId})]);
-  await client.query("COMMIT");committed=true;orderRow=inserted.rows[0];
-  if(isFFReseller)ffContext={tag:providerId.slice("ffreseller:".length),isVoucher,packageCount,target:parsed.data.target};
-  if(isSmmCoder)smmContext={serviceId:providerId.slice("smmcoder:".length),target:parsed.data.target,quantity:q};
- }catch(error){if(!committed)await client.query("ROLLBACK");throw error;}finally{client.release();}
- if(smmContext){
-  let providerData;
-  try{
-   providerData=await smmCoderRequest("add",{service:smmContext.serviceId,link:smmContext.target,quantity:smmContext.quantity});
-   const providerOrderId=String(providerData?.order??"").trim();
-   if(!/^\d+$/.test(providerOrderId))throw Object.assign(new Error("SMMCoder did not return a valid order ID. Order is held for admin verification."),{uncertain:true});
-   await pool.query("UPDATE orders SET provider_order_id=$1,updated_at=NOW() WHERE id=$2 AND user_id=$3",[providerOrderId,orderId,req.user.id]);
-   orderRow=(await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1",[orderId])).rows[0];
-   return res.status(201).json({order:orderRow,message:"Order accepted by SMMCoder and queued for delivery.",providerOrderId});
-  }catch(error){
-   if(error.providerRejected){await refundSmmCoderOrder(orderId,req.user.id,"Automatic refund: SMMCoder rejected order — "+error.message);const refunded=await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1",[orderId]);return res.status(502).json({order:refunded.rows[0],error:error.message,refunded:true});}
-   const refreshed=await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1",[orderId]);
-   return res.status(201).json({order:refreshed.rows[0],message:"SMMCoder response was uncertain. Order is held for status checking; do not submit it again.",providerPending:true});
-  }
- }
- if(ffContext){
-  let providerData;
-  try{
-   providerData=ffContext.isVoucher
-    ?await ffResellerRequest("/api/resaleorder/bulk",{items:[{tag_line:ffContext.tag,quantity:ffContext.packageCount}]})
-    :await ffResellerRequest("/api/resaleorder",{account_info:{player_id:ffContext.target},selectedPackage:{id:1,tag_line:ffContext.tag},quantity:ffContext.packageCount,order_id:orderId,url:(process.env.APP_ORIGIN||"https://nexora-smm.onrender.com").split(",")[0].replace(/\/+$/,"")+"/api/webhooks/ff-reseller?token="+ffResellerWebhookToken(orderId)});
-   const state=ffProviderStatus(providerData);
-   const msg=String(typeof providerData==="string"?providerData:(providerData?.message||providerData?.error||""));
-   if(providerData?.success===false||providerData?.data?.success===false||state==="failed"||/insufficient balance|stock is not available|package not found|unauthorized|validation error/i.test(msg)){
-    await refundFFResellerOrder(orderId,req.user.id,"Automatic refund: "+(msg||"FF Reseller rejected order"));
-    const refreshed=await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1",[orderId]);
-    return res.status(502).json({order:refreshed.rows[0],error:msg||"FF Reseller rejected this order. Your wallet was refunded.",refunded:true});
-   }
-   let voucherPayload="";
-   if(ffContext.isVoucher){voucherPayload=Array.isArray(providerData?.codes)?providerData.codes.join("\\n"):String(providerData?.content||"");if(voucherPayload)await pool.query("UPDATE orders SET target=$2,status='completed',updated_at=NOW() WHERE id=$1 AND status='processing'",[orderId,"UNIPIN CODE: "+voucherPayload]);}
-   else if(state==="completed")await pool.query("UPDATE orders SET status='completed',updated_at=NOW() WHERE id=$1 AND status='processing'",[orderId]);
-   orderRow=(await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1",[orderId])).rows[0];
-   return res.status(201).json({order:orderRow,message:orderRow.status==="completed"?"Order completed successfully.":"Order accepted for processing. If supplier confirmation is delayed, do not place it again.",providerStatus:orderRow.status,providerResult:providerData?.codes||providerData?.content||undefined});
-  }catch(error){
-   if(error.providerRejected){await refundFFResellerOrder(orderId,req.user.id,"Automatic refund: "+error.message);const refunded=await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1",[orderId]);return res.status(502).json({order:refunded.rows[0],error:error.message,refunded:true});}
-   const refreshed=await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1",[orderId]);
-   return res.status(201).json({order:refreshed.rows[0],message:error.uncertain?"Supplier response timed out or was unavailable. Order is held for status checking; do not submit it again.":"Order is held for admin verification. Do not submit it again.",providerPending:true});
-  }
- }
- return res.status(201).json({order:orderRow,message:"Order submitted."});
-}
-app.post("/api/orders",requireAuth,asyncRoute(createOrder));
-app.post("/api/orders/:id/refill",requireAuth,asyncRoute(async(req,res)=>{
- const found=await pool.query("SELECT o.id,o.provider_order_id,o.status,s.provider_service_id,s.provider_refill FROM orders o JOIN services s ON s.id=o.service_id WHERE o.id=$1 AND o.user_id=$2",[req.params.id,req.user.id]);
- if(!found.rowCount)return res.status(404).json({error:"Order not found."});
- const o=found.rows[0];
- if(!String(o.provider_service_id||"").startsWith("smmcoder:")||!o.provider_order_id||o.provider_refill!==true)return res.status(400).json({error:"Refill is not available for this service."});
- if(o.status!=="completed")return res.status(409).json({error:"Refill can only be requested after the order is completed."});
- const result=await smmCoderRequest("refill",{order:o.provider_order_id});
- if(!result?.refill)return res.status(502).json({error:"SMMCoder did not confirm the refill request."});
- res.status(202).json({ok:true,refill:result.refill,message:"Refill request submitted to SMMCoder."});
-}));
-app.post("/api/orders/:id/cancel",requireAuth,asyncRoute(async(req,res)=>{
- const found=await pool.query("SELECT o.id,o.provider_order_id,o.status,s.provider_service_id,s.provider_cancel FROM orders o JOIN services s ON s.id=o.service_id WHERE o.id=$1 AND o.user_id=$2",[req.params.id,req.user.id]);
- if(!found.rowCount)return res.status(404).json({error:"Order not found."});
- const o=found.rows[0];
- if(!String(o.provider_service_id||"").startsWith("smmcoder:")||!o.provider_order_id||o.provider_cancel!==true)return res.status(400).json({error:"Cancellation is not available for this service."});
- if(o.status!=="processing")return res.status(409).json({error:"Only an order in progress can be canceled."});
- const result=await smmCoderRequest("cancel",{orders:o.provider_order_id});
- const item=Array.isArray(result)?result.find(x=>String(x.order)===String(o.provider_order_id)):result;
- if(!item||item.cancel===undefined||item.cancel?.error)return res.status(409).json({error:item?.cancel?.error||"SMMCoder did not accept the cancellation request."});
- res.status(202).json({ok:true,message:"Cancellation requested. NEXORA will check the final delivered quantity and refund any undelivered amount automatically."});
-}));
-const publicApiLimiter=rateLimit({windowMs:60*1000,limit:60,standardHeaders:true,legacyHeaders:false,message:{error:"Rate limit exceeded. Try again shortly."}});
-app.post("/api/v2",publicApiLimiter,asyncRoute(async(req,res)=>{
- const apiKey=String(req.body?.key||req.headers["x-api-key"]||""),action=String(req.body?.action||"").trim().toLowerCase();
- if(!/^nx_live_[A-Za-z0-9_-]{30,}$/.test(apiKey))return res.status(401).json({error:"Invalid API key."});
- const found=await pool.query("SELECT u.id,u.status,u.role,k.id AS api_key_id FROM user_api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=$1 AND k.revoked_at IS NULL LIMIT 1",[hashToken(apiKey)]);
- if(!found.rowCount||found.rows[0].status!=="active"||!["user","admin"].includes(found.rows[0].role))return res.status(401).json({error:"Invalid API key or inactive account."});
- const apiUser=found.rows[0];await pool.query("UPDATE user_api_keys SET last_used_at=NOW() WHERE id=$1",[apiUser.api_key_id]);
- if(action==="services"){const r=await pool.query("SELECT id,category,name,description,price_per_1000_minor,min_quantity,max_quantity FROM services WHERE enabled=TRUE ORDER BY category,name");return res.json(r.rows.map(x=>({service:x.id,name:x.name,category:x.category,description:x.description||"",rate:Number(x.price_per_1000_minor)/100,min:x.min_quantity,max:x.max_quantity,currency:"BDT"})));}
- if(action==="balance"){const r=await pool.query("SELECT balance_minor FROM wallet_accounts WHERE user_id=$1",[apiUser.id]);return res.json({balance:Number(r.rows[0]?.balance_minor||0)/100,currency:"BDT"});}
- if(action==="status"){const orderId=String(req.body?.order||"");if(!/^[0-9a-f-]{36}$/i.test(orderId))return res.status(400).json({error:"A valid order ID is required."});const r=await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1 AND user_id=$2",[orderId,apiUser.id]);if(!r.rowCount)return res.status(404).json({error:"Order not found."});return res.json({order:r.rows[0].id,status:r.rows[0].status,charge:Number(r.rows[0].charge_minor)/100,currency:"BDT",created_at:r.rows[0].created_at});}
- if(action==="add"){
-  const serviceId=String(req.body?.service||""),quantity=Number(req.body?.quantity),target=String(req.body?.link??req.body?.target??"").trim();
-  if(!/^[0-9a-f-]{36}$/i.test(serviceId)||!Number.isSafeInteger(quantity)||quantity<1||target.length>500)return res.status(400).json({error:"Provide valid service, quantity and link/target values."});
-  const fakeRes={statusCode:200,payload:null,status(code){this.statusCode=code;return this;},json(data){this.payload=data;return this;}};
-  await createOrder({user:{id:apiUser.id},body:{serviceId,quantity,target}},fakeRes);const payload=fakeRes.payload||{};
-  if(fakeRes.statusCode>=400)return res.status(fakeRes.statusCode).json({error:payload.error||payload.message||"Order could not be submitted.",refunded:Boolean(payload.refunded)});
-  return res.status(200).json({order:payload.order?.id,status:payload.order?.status||"processing",charge:Number(payload.order?.charge_minor||0)/100,currency:"BDT",message:payload.message||"Order accepted."});
- }
- return res.status(400).json({error:"Invalid action. Use services, balance, add or status."});
-}));
-
-app.get("/api/public/money-limits",asyncRoute(async(_req,res)=>{const r=await pool.query("SELECT minimum_deposit_bdt,minimum_withdrawal_bdt FROM money_request_settings WHERE id=TRUE");const x=r.rows[0]||{minimum_deposit_bdt:100,minimum_withdrawal_bdt:100};res.set("Cache-Control","no-store").json({minimum_deposit:Number(x.minimum_deposit_bdt),minimum_withdrawal:Number(x.minimum_withdrawal_bdt)});}));
-app.get("/api/public/payment-settings",asyncRoute(async(_req,res)=>{const r=await pool.query("SELECT method,account_number,account_type FROM payment_settings WHERE active=TRUE AND method IN ('bkash','nagad')");const settings={};for(const x of r.rows)settings[x.method]={number:x.account_number,type:x.account_type};const c=await pool.query("SELECT bep20_address,binance_pay_id,usdt_bdt_rate FROM crypto_payment_settings WHERE id=TRUE");const x=c.rows[0]||{};if(Number(x.usdt_bdt_rate)>0&&x.bep20_address)settings.usdt_bep20={number:x.bep20_address};if(Number(x.usdt_bdt_rate)>0&&x.binance_pay_id)settings.binance_pay={number:x.binance_pay_id};res.set("Cache-Control","no-store").json({settings,usdt_bdt_rate:Number(x.usdt_bdt_rate||0)});}));
-app.get("/api/admin/money-limits",requireAuth,requireAdmin,asyncRoute(async(_req,res)=>{const r=await pool.query("SELECT minimum_deposit_bdt,minimum_withdrawal_bdt FROM money_request_settings WHERE id=TRUE");const x=r.rows[0]||{minimum_deposit_bdt:100,minimum_withdrawal_bdt:100};res.set("Cache-Control","no-store").json({minimum_deposit:Number(x.minimum_deposit_bdt),minimum_withdrawal:Number(x.minimum_withdrawal_bdt)});}));
-app.put("/api/admin/money-limits",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{const parsed=z.object({minimumDeposit:z.number().int().min(1).max(50000),minimumWithdrawal:z.number().int().min(1).max(50000)}).safeParse(req.body);if(!parsed.success)return res.status(400).json({error:"Minimum amounts must be whole BDT values between ৳1 and ৳50,000."});const v=parsed.data;await pool.query("INSERT INTO money_request_settings(id,minimum_deposit_bdt,minimum_withdrawal_bdt,updated_at,updated_by) VALUES(TRUE,$1,$2,NOW(),$3) ON CONFLICT(id) DO UPDATE SET minimum_deposit_bdt=EXCLUDED.minimum_deposit_bdt,minimum_withdrawal_bdt=EXCLUDED.minimum_withdrawal_bdt,updated_at=NOW(),updated_by=EXCLUDED.updated_by",[v.minimumDeposit,v.minimumWithdrawal,req.user.id]);await pool.query("INSERT INTO audit_logs(actor_id,action,entity_type,details) VALUES($1,'money_request_limits_updated','money_request_settings',$2::jsonb)",[req.user.id,JSON.stringify({minimum_deposit_bdt:v.minimumDeposit,minimum_withdrawal_bdt:v.minimumWithdrawal})]);res.set("Cache-Control","no-store").json({ok:true,minimum_deposit:v.minimumDeposit,minimum_withdrawal:v.minimumWithdrawal});}));
-app.get("/api/admin/payment-settings",requireAuth,requireAdmin,asyncRoute(async(_req,res)=>{const r=await pool.query("SELECT method,account_number,account_type FROM payment_settings");const settings={};for(const x of r.rows)settings[x.method]={number:x.account_number,type:x.account_type};res.set("Cache-Control","no-store").json({settings});}));
-app.put("/api/admin/payment-settings",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{const item=z.object({number:z.string().trim().max(20).default(""),type:z.enum(["personal","merchant"]).default("personal")});const parsed=z.object({settings:z.object({bkash:item,nagad:item})}).safeParse(req.body);if(!parsed.success)return res.status(400).json({error:"Enter valid payment numbers and account types."});const client=await pool.connect();try{await client.query("BEGIN");for(const [method,value] of Object.entries(parsed.data.settings)){const number=value.number;if(number&&!/^(?:\+?88)?01[3-9]\d{8}$/.test(number)){await client.query("ROLLBACK");return res.status(400).json({error:"Enter a valid Bangladesh mobile number for "+method+"."});}await client.query("INSERT INTO payment_settings(method,account_number,account_type,active,updated_at,updated_by) VALUES($1,$2,$3,$4,NOW(),$5) ON CONFLICT(method) DO UPDATE SET account_number=EXCLUDED.account_number,account_type=EXCLUDED.account_type,active=EXCLUDED.active,updated_at=NOW(),updated_by=EXCLUDED.updated_by",[method,number,value.type,Boolean(number),req.user.id]);}await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,details) VALUES($1,$2,$3,$4::jsonb)",[req.user.id,"payment_numbers_updated","payment_settings",JSON.stringify({configured:Object.entries(parsed.data.settings).filter(([,v])=>v.number).map(([k])=>k)})]);await client.query("COMMIT");res.json({ok:true});}catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}}));
-
-app.get("/api/admin/crypto-payment-settings",requireAuth,requireAdmin,asyncRoute(async(_req,res)=>{const r=await pool.query("SELECT bep20_address,binance_pay_id,usdt_bdt_rate FROM crypto_payment_settings WHERE id=TRUE");res.json(r.rows[0]||{bep20_address:"",binance_pay_id:"",usdt_bdt_rate:0});}));
-app.put("/api/admin/crypto-payment-settings",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{const parsed=z.object({bep20_address:z.string().trim().max(120).default(""),binance_pay_id:z.string().trim().max(80).default(""),usdt_bdt_rate:z.number().positive().max(10000)}).safeParse(req.body);if(!parsed.success)return res.status(400).json({error:"Enter a valid USDT rate and receiving details."});const v=parsed.data;await pool.query("INSERT INTO crypto_payment_settings(id,bep20_address,binance_pay_id,usdt_bdt_rate,updated_at,updated_by) VALUES(TRUE,$1,$2,$3,NOW(),$4) ON CONFLICT(id) DO UPDATE SET bep20_address=EXCLUDED.bep20_address,binance_pay_id=EXCLUDED.binance_pay_id,usdt_bdt_rate=EXCLUDED.usdt_bdt_rate,updated_at=NOW(),updated_by=EXCLUDED.updated_by",[v.bep20_address,v.binance_pay_id,v.usdt_bdt_rate,req.user.id]);res.json({ok:true});}));
-app.get("/api/money-requests",requireAuth,asyncRoute(async(req,res)=>{
-  await pool.query("INSERT INTO commission_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[req.user.id]);
-  const [requests,commission]=await Promise.all([
-    pool.query("SELECT id,request_type,method,amount_minor,amount_currency,credited_usd_minor,debited_usd_minor,usd_to_bdt_rate_applied,trx_id,account_number,crypto_amount,conversion_rate,status,review_note,created_at,reviewed_at FROM money_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.user.id]),
-    pool.query("SELECT balance_minor FROM commission_accounts WHERE user_id=$1",[req.user.id])
-  ]);
-  res.json({requests:requests.rows,commission_balance_minor:commission.rows[0].balance_minor});
-}));
-app.post("/api/money-requests/deposit",requireAuth,asyncRoute(async(req,res)=>{
-  const parsed=z.object({method:z.enum(["bkash","nagad","usdt_bep20","binance_pay"]),amount:z.number().positive().max(50000),trxId:z.string().trim().min(6).max(120),accountNumber:z.string().trim().min(3).max(120)}).safeParse(req.body);
-  if(!parsed.success)return res.status(400).json({error:"Enter valid deposit details."});
-  const d=parsed.data;let bdt=d.amount,usdt=null,rate=null;
-  if((d.method==="bkash"||d.method==="nagad")&&!Number.isInteger(d.amount))return res.status(400).json({error:"Mobile wallet deposits must be whole BDT amounts."});
-  if(d.method==="usdt_bep20"||d.method==="binance_pay"){const c=await pool.query("SELECT bep20_address,binance_pay_id,usdt_bdt_rate FROM crypto_payment_settings WHERE id=TRUE");const cfg=c.rows[0];if(!cfg||!Number(cfg.usdt_bdt_rate)||!(d.method==="usdt_bep20"?cfg.bep20_address:cfg.binance_pay_id))return res.status(400).json({error:"This crypto deposit method is not configured yet."});if(!/^\d+(?:\.\d{1,6})?$/.test(String(d.amount)))return res.status(400).json({error:"Enter USDT up to 6 decimal places."});usdt=d.amount;rate=Number(cfg.usdt_bdt_rate);bdt=Math.round(usdt*rate*100)/100;}
-  const limitsResult=await pool.query("SELECT minimum_deposit_bdt FROM money_request_settings WHERE id=TRUE");const minimumDeposit=Number(limitsResult.rows[0]?.minimum_deposit_bdt||100);if(!Number.isFinite(bdt)||bdt<minimumDeposit||bdt>50000)return res.status(400).json({error:"Converted deposit must be between ৳"+minimumDeposit+" and ৳50,000."});
-  if((d.method==="bkash"||d.method==="nagad")&&!/^(?:\+?88)?01[3-9]\d{8}$/.test(d.accountNumber))return res.status(400).json({error:"Enter a valid sender mobile number."});
-  const amountBdtMinor=String(Math.round(bdt*100));
-  const platformRateResult=await pool.query("SELECT usd_to_bdt_rate FROM platform_currency_settings WHERE id=TRUE");
-  const platformRate=Number(platformRateResult.rows[0]?.usd_to_bdt_rate||128);
-  const estimatedUsdMinor=bdtMinorToUsdMinor(amountBdtMinor,platformRate).toString();
-  const r=await pool.query("INSERT INTO money_requests(user_id,request_type,method,amount_minor,trx_id,account_number,crypto_amount,conversion_rate,amount_currency,credited_usd_minor,usd_to_bdt_rate_applied) VALUES($1,'deposit',$2,$3,$4,$5,$6,$7,'BDT',$8,$9) RETURNING id,status,created_at,amount_minor,credited_usd_minor,usd_to_bdt_rate_applied",[req.user.id,d.method,amountBdtMinor,d.trxId,d.accountNumber,usdt,rate,estimatedUsdMinor,platformRate]);
-  res.status(201).json({request:r.rows[0],message:"Deposit request submitted. Balance will be added only after admin verifies the payment."});
-}));
-app.post("/api/money-requests/withdraw",requireAuth,asyncRoute(async(req,res)=>{
-  const parsed=z.object({method:z.enum(["bkash","nagad","rocket","upay"]),amount:z.number().int().positive().max(50000),accountNumber:z.string().trim().regex(/^(?:\+?88)?01[3-9]\d{8}$/)}).safeParse(req.body);
-  if(!parsed.success)return res.status(400).json({error:"Enter a valid withdrawal amount and payout number."});
-  const limitsResult=await pool.query("SELECT minimum_withdrawal_bdt FROM money_request_settings WHERE id=TRUE");const minimumWithdrawal=Number(limitsResult.rows[0]?.minimum_withdrawal_bdt||100);if(parsed.data.amount<minimumWithdrawal)return res.status(400).json({error:"Minimum withdrawal is ৳"+minimumWithdrawal+"."});
-  const client=await pool.connect();
-  try{
-    await client.query("BEGIN");
-    await client.query("INSERT INTO commission_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[req.user.id]);
-    const wallet=await client.query("SELECT balance_minor FROM commission_accounts WHERE user_id=$1 FOR UPDATE",[req.user.id]);
-    const amount=BigInt(parsed.data.amount)*100n;
-    if(BigInt(wallet.rows[0].balance_minor)<amount){await client.query("ROLLBACK");return res.status(400).json({error:"Insufficient available commission balance. Wallet deposit balance cannot be withdrawn."});}
-    const platformRateResult=await client.query("SELECT usd_to_bdt_rate,migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
-    const platformRate=Number(platformRateResult.rows[0]?.usd_to_bdt_rate||128);
-    const estimatedUsdMinor=bdtMinorToUsdMinor(amount.toString(),platformRate).toString();
-    const dualWrite=platformRateResult.rows[0]?.migration_state==="dual_write";
-    if(dualWrite){
-      const usdWallet=await client.query("SELECT balance_usd_minor FROM commission_accounts WHERE user_id=$1 FOR UPDATE",[req.user.id]);
-      if(usdWallet.rows[0]?.balance_usd_minor==null||BigInt(usdWallet.rows[0].balance_usd_minor)<BigInt(estimatedUsdMinor)){await client.query("ROLLBACK");return res.status(400).json({error:"Insufficient USD commission balance. Withdrawal was not created."});}
-    }
-    const r=await client.query("INSERT INTO money_requests(user_id,request_type,method,amount_minor,account_number,amount_currency,debited_usd_minor,usd_to_bdt_rate_applied) VALUES($1,'withdrawal',$2,$3,$4,'BDT',$5,$6) RETURNING id,status,created_at,amount_minor,debited_usd_minor,usd_to_bdt_rate_applied",[req.user.id,parsed.data.method,amount.toString(),parsed.data.accountNumber,estimatedUsdMinor,platformRate]);
-    if(dualWrite){
-      await client.query("UPDATE commission_accounts SET balance_minor=balance_minor-$1,balance_usd_minor=balance_usd_minor-$2,updated_at=NOW() WHERE user_id=$3",[amount.toString(),estimatedUsdMinor,req.user.id]);
-    }else{
-      await client.query("UPDATE commission_accounts SET balance_minor=balance_minor-$1,updated_at=NOW() WHERE user_id=$2",[amount.toString(),req.user.id]);
-    }
-    await client.query("COMMIT");
-    res.status(201).json({request:r.rows[0],message:"Withdrawal request submitted for admin review."});
-  }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
-}));
-app.post("/api/admin/money-requests/:id/review",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
-  const parsed=z.object({decision:z.enum(["approved","rejected"]),note:z.string().trim().max(500).optional()}).safeParse(req.body);
-  if(!parsed.success)return res.status(400).json({error:"Choose approve or reject."});
-  const client=await pool.connect();
-  try{
-    await client.query("BEGIN");
-    const found=await client.query("SELECT * FROM money_requests WHERE id=$1 FOR UPDATE",[req.params.id]);
-    if(!found.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"Money request not found."});}
-    const m=found.rows[0];
-    if(m.status!=="pending"){await client.query("ROLLBACK");return res.status(409).json({error:"This request has already been reviewed."});}
-    const currencyState=await client.query("SELECT migration_state FROM platform_currency_settings WHERE id=TRUE FOR SHARE");
-    const dualWrite=currencyState.rows[0]?.migration_state==="dual_write";
-    if(parsed.data.decision==="approved"&&m.request_type==="deposit"){
-      if(dualWrite&&m.credited_usd_minor==null)throw new Error("Deposit is missing its captured USD credit amount; approval rolled back.");
-      if(dualWrite){
-        const credited=await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,balance_usd_minor=balance_usd_minor+$2,updated_at=NOW() WHERE user_id=$3 AND balance_usd_minor IS NOT NULL",[m.amount_minor,m.credited_usd_minor,m.user_id]);
-        if(!credited.rowCount)throw new Error("USD wallet shadow balance is not initialized; deposit approval rolled back.");
-      }else{
+     await creditOrderRefund(client,{userId,orderId,amountBdtMinor:refund.toString(),amountUsdMinor:refundUsd?.toString()??null,rate:order.rows[0].usd_to_bdt_rate_applied,note:"SMMCoder cancellation/partial-delivery refund"});
+     }else{
         await client.query("UPDATE wallet_accounts SET balance_minor=balance_minor+$1,updated_at=NOW() WHERE user_id=$2",[m.amount_minor,m.user_id]);
       }
       await client.query("INSERT INTO wallet_ledger(user_id,amount_minor,entry_type,reference_id,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES($1,$2,'deposit',$3,$4,$5,$6,'BDT',$7)",[m.user_id,m.amount_minor,m.id,"Verified manual deposit",req.user.id,m.credited_usd_minor||null,m.usd_to_bdt_rate_applied||null]);
