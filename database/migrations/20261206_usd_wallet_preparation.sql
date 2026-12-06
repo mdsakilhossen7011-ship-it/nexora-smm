@@ -56,6 +56,18 @@ ALTER TABLE services
   ADD COLUMN IF NOT EXISTS supplier_cost_currency CHAR(3)
     CHECK (supplier_cost_currency IS NULL OR supplier_cost_currency IN ('BDT','USD'));
 
+-- Classify known supplier currencies from their existing provider identifiers.
+-- FF Reseller catalogue costs are stored in BDT; SMMCoder supplier rates are USD.
+-- Unknown providers deliberately remain NULL and block conversion until reviewed.
+UPDATE services
+SET supplier_cost_currency = CASE
+  WHEN provider_service_id LIKE 'ffreseller:%' THEN 'BDT'
+  WHEN provider_service_id LIKE 'smmcoder:%' THEN 'USD'
+  ELSE supplier_cost_currency
+END
+WHERE supplier_cost_currency IS NULL
+  AND (provider_service_id LIKE 'ffreseller:%' OR provider_service_id LIKE 'smmcoder:%');
+
 -- Historical orders keep charge_minor as the original BDT amount.
 ALTER TABLE orders
   ADD COLUMN IF NOT EXISTS charge_usd_minor BIGINT
