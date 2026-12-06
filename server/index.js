@@ -12,6 +12,7 @@ const smmCoderRequest = require("./smmcoder").request;
 const smmCoderCategory = require("./smmcoder").categoryFor;
 const smmCoderServiceKind = require("./smmcoder").serviceKindFor;
 const smmCoderSelectBalanced = require("./smmcoder").selectBalancedServices;
+const { bdtMinorToUsdMinor } = require("./currency");
 
 const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: true } : false });
@@ -1138,6 +1139,19 @@ app.get("/api/admin/activity",requireAuth,requireAdmin,asyncRoute(async(req,res)
  res.json({logs:r.rows});
 }));
 
+app.get("/api/admin/platform-currency/preview",requireAuth,requireAdmin,asyncRoute(async(_req,res)=>{
+ const settings=await pool.query("SELECT usd_to_bdt_rate,wallet_currency,target_currency,migration_state FROM platform_currency_settings WHERE id=TRUE");
+ if(!settings.rowCount)return res.status(503).json({error:"USD currency preparation migration has not been applied yet."});
+ const rate=Number(settings.rows[0].usd_to_bdt_rate);
+ const [wallets,commissions,services,orders]=await Promise.all([
+  pool.query("SELECT COUNT(*)::int AS accounts,COALESCE(SUM(balance_minor),0)::text AS balance_bdt_minor,COALESCE(SUM(total_spent_minor),0)::text AS spent_bdt_minor FROM wallet_accounts"),
+  pool.query("SELECT COUNT(*)::int AS accounts,COALESCE(SUM(balance_minor),0)::text AS balance_bdt_minor FROM commission_accounts"),
+  pool.query("SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE enabled=TRUE)::int AS enabled,COUNT(*) FILTER(WHERE supplier_cost_currency IS NULL)::int AS unclassified_supplier_costs,COUNT(*) FILTER(WHERE price_usd_minor IS NULL)::int AS missing_usd_prices,COUNT(*) FILTER(WHERE supplier_cost_currency='BDT')::int AS bdt_supplier_costs,COUNT(*) FILTER(WHERE supplier_cost_currency='USD')::int AS usd_supplier_costs FROM services"),
+  pool.query("SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE status='processing')::int AS processing,COUNT(*) FILTER(WHERE charge_currency='BDT')::int AS historical_bdt_orders FROM orders")
+ ]);
+ const w=wallets.rows[0],c=commissions.rows[0];
+ res.set("Cache-Control","no-store").json({rate,wallet_currency:settings.rows[0].wallet_currency,target_currency:settings.rows[0].target_currency,migration_state:settings.rows[0].migration_state,wallets:{accounts:w.accounts,balance_bdt_minor:w.balance_bdt_minor,balance_usd_minor_estimate:bdtMinorToUsdMinor(w.balance_bdt_minor,rate).toString(),total_spent_bdt_minor:w.spent_bdt_minor,total_spent_usd_minor_estimate:bdtMinorToUsdMinor(w.spent_bdt_minor,rate).toString()},commissions:{accounts:c.accounts,balance_bdt_minor:c.balance_bdt_minor,balance_usd_minor_estimate:bdtMinorToUsdMinor(c.balance_bdt_minor,rate).toString()},services:services.rows[0],orders:orders.rows[0],cutover_ready:Number(services.rows[0].unclassified_supplier_costs)===0&&Number(services.rows[0].missing_usd_prices)===0&&Number(orders.rows[0].processing)===0});
+}));
 app.get("/api/admin/platform-currency",requireAuth,requireAdmin,asyncRoute(async(_req,res)=>{
  const r=await pool.query("SELECT wallet_currency,target_currency,usd_to_bdt_rate,migration_state,updated_at FROM platform_currency_settings WHERE id=TRUE");
  const x=r.rows[0];
