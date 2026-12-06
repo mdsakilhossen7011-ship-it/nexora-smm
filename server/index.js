@@ -671,7 +671,7 @@ app.put("/api/admin/crypto-payment-settings",requireAuth,requireAdmin,asyncRoute
 app.get("/api/money-requests",requireAuth,asyncRoute(async(req,res)=>{
   await pool.query("INSERT INTO commission_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[req.user.id]);
   const [requests,commission]=await Promise.all([
-    pool.query("SELECT id,request_type,method,amount_minor,trx_id,account_number,crypto_amount,conversion_rate,status,review_note,created_at,reviewed_at FROM money_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.user.id]),
+    pool.query("SELECT id,request_type,method,amount_minor,amount_currency,credited_usd_minor,debited_usd_minor,usd_to_bdt_rate_applied,trx_id,account_number,crypto_amount,conversion_rate,status,review_note,created_at,reviewed_at FROM money_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.user.id]),
     pool.query("SELECT balance_minor FROM commission_accounts WHERE user_id=$1",[req.user.id])
   ]);
   res.json({requests:requests.rows,commission_balance_minor:commission.rows[0].balance_minor});
@@ -737,7 +737,7 @@ app.post("/api/admin/money-requests/:id/review",requireAuth,requireAdmin,asyncRo
 }));
 
 app.get("/api/wallet/ledger",requireAuth,asyncRoute(async(req,res)=>{
-  const r=await pool.query("SELECT id,amount_minor,entry_type,reference_id,note,created_at FROM wallet_ledger WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.user.id]);
+  const r=await pool.query("SELECT id,amount_minor,amount_usd_minor,currency,usd_to_bdt_rate_applied,entry_type,reference_id,note,created_at FROM wallet_ledger WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.user.id]);
   res.json({entries:r.rows});
 }));
 app.get("/api/admin/users",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
