@@ -116,6 +116,17 @@ app.get("/media/free-fire-background", async (_req, res, next) => {
   }
 });
 
+// Android app-only UI overrides. The WebView fetches this on each page load,
+// allowing app presentation updates without publishing another APK.
+app.get("/android-app.js", (_req, res) => {
+  res.set({
+    "Cache-Control": "no-store, no-cache, must-revalidate",
+    "Content-Type": "application/javascript; charset=utf-8",
+    "X-Content-Type-Options": "nosniff"
+  });
+  res.sendFile(path.join(__dirname, "../android-app.js"));
+});
+
 const cookieOptions = { httpOnly: true, secure: production || process.env.SESSION_COOKIE_SECURE === "true", sameSite: "lax", path: "/", maxAge: 7 * 24 * 60 * 60 * 1000 };
 const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
 const newToken = () => crypto.randomBytes(32).toString("base64url");
