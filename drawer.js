@@ -23,7 +23,7 @@
    menu.classList.remove("is-open","open");backdrop.classList.remove("is-open");
    document.body.classList.remove("nexora-drawer-lock");
    toggle.setAttribute("aria-expanded","false");toggle.setAttribute("aria-label","Open navigation menu");
-   toggle.textContent="☰";
+   toggle.textContent=toggle.classList.contains("home-three-dot-toggle")?"•••":"☰";
  }
  // Capture the toggle before older page-specific click handlers can run.
  document.addEventListener("click",event=>{

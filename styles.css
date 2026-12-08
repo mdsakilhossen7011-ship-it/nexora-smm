@@ -1476,3 +1476,12 @@ main, header, footer, section, .section-wrap, .auth-page, .auth-card,
   background: transparent !important;
   opacity: 1 !important;
 }
+
+
+/* Facebook-inspired circular three-dot control, homepage only. */
+@media(max-width:700px){
+ .topbar>.home-three-dot-toggle{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 42px!important;width:42px!important;height:42px!important;margin:0 0 0 2px!important;padding:0!important;border:0!important;border-radius:50%!important;background:#e9edf5!important;color:#202633!important;box-shadow:0 2px 8px rgba(0,0,0,.18)!important;font-size:0!important;line-height:1!important;cursor:pointer!important}
+ .topbar>.home-three-dot-toggle span{display:block!important;color:#202633!important;font-family:Arial,sans-serif!important;font-size:17px!important;font-weight:900!important;letter-spacing:1px!important;line-height:1!important;transform:translateY(-2px)}
+ .topbar>.home-three-dot-toggle[aria-expanded="true"] span{font-size:27px!important;font-weight:400!important;letter-spacing:0!important;transform:none}
+}
+@media(min-width:701px){.topbar>.home-three-dot-toggle{display:none!important}}
