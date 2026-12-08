@@ -495,6 +495,32 @@ async function ffResellerRequest(path,body){
  if(/insufficient balance|stock is not available|package not found|unauthorized|invalid/i.test(message))throw Object.assign(new Error(message),{status:400,provider:data,providerRejected:true});
  return data;
 }
+async function checkFFResellerUid(uid){
+ const value=String(uid||"").trim();
+ if(!/^[0-9]{6,12}$/.test(value))throw Object.assign(new Error("Enter a valid 6–12 digit Free Fire Player UID."),{invalidUid:true,status:400});
+ try{
+  const data=await ffResellerRequest("/api/checkuid?uid="+encodeURIComponent(value));
+  const playerName=String(data?.message||"").trim();
+  if(!playerName||/uid invalid|invalid uid/i.test(playerName))throw Object.assign(new Error("Invalid Free Fire UID."),{invalidUid:true,status:400});
+  return playerName;
+ }catch(error){
+  if(error.invalidUid)throw error;
+  if(error.providerRejected&&/uid invalid|invalid uid|player not found/i.test(String(error.message||"")))throw Object.assign(new Error("Invalid Free Fire UID."),{invalidUid:true,status:400});
+  throw error;
+ }
+}
+const ffUidCheckLimiter=rateLimit({windowMs:60*1000,limit:25,standardHeaders:true,legacyHeaders:false,message:{error:"Too many UID checks. Try again shortly."}});
+app.get("/api/free-fire/uid-check",ffUidCheckLimiter,asyncRoute(async(req,res)=>{
+ const uid=String(req.query.uid||"").trim();
+ try{
+  const playerName=await checkFFResellerUid(uid);
+  res.set("Cache-Control","no-store").json({valid:true,uid,playerName});
+ }catch(error){
+  if(error.invalidUid)return res.status(422).json({valid:false,error:"Invalid Free Fire UID."});
+  console.warn("Free Fire UID verification failed:",error.message);
+  return res.status(error.status===503?503:502).json({error:"Could not verify UID right now. Please try again."});
+ }
+}));
 function ffProviderStatus(data){
  const terminalComplete=new Set(["success","successful","completed","complete","delivered","done"]);
  const terminalFailed=new Set(["failed","failure","error","cancelled","canceled","rejected"]);
@@ -562,6 +588,12 @@ async function syncSmmCoderOrder(orderId,userId){
 async function createOrder(req,res){
  const parsed=z.object({serviceId:z.string().uuid(),requestId:z.string().uuid().optional(),target:z.string().trim().max(500).optional().default(""),quantity:z.number().int().positive()}).safeParse(req.body);
  if(!parsed.success)return res.status(400).json({error:"Invalid order details."});
+ const preflightService=await pool.query("SELECT category,provider_service_id FROM services WHERE id=$1 AND enabled=true",[parsed.data.serviceId]);
+ const preflightProvider=String(preflightService.rows[0]?.provider_service_id||"");
+ if(preflightService.rows[0]?.category==="free_fire"&&preflightProvider.startsWith("ffreseller:")&&!preflightProvider.startsWith("ffreseller:U")){
+  try{await checkFFResellerUid(parsed.data.target);}
+  catch(error){if(error.invalidUid)return res.status(400).json({error:"Invalid Free Fire UID. Check the UID and try again."});return res.status(error.status===503?503:502).json({error:"Free Fire UID could not be verified. No balance was deducted. Please try again."});}
+ }
  const orderId=parsed.data.requestId||crypto.randomUUID();
  const client=await pool.connect();let committed=false;let orderRow=null;let ffContext=null;let smmContext=null;
  try{
