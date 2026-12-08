@@ -89,6 +89,26 @@ class MainActivity : AppCompatActivity() {
                 override fun onPageFinished(view: WebView, url: String?) {
                     offlineView.visibility = View.GONE
                     webView.visibility = View.VISIBLE
+                    // App-only polish: straight header row and three-line hamburger.
+                    view.evaluateJavascript("""
+                        (function() {
+                          if (location.hostname !== 'nexora-smm.onrender.com') return;
+                          var style = document.getElementById('nexora-android-header-style');
+                          if (!style) {
+                            style = document.createElement('style');
+                            style.id = 'nexora-android-header-style';
+                            style.textContent = '.topbar{display:flex!important;align-items:center!important;justify-content:space-between!important;min-height:68px!important;border-bottom:1px solid rgba(177,125,255,.32)!important}.topbar>.brand,.topbar>.menu-toggle,.topbar>.nexora-notification-bell{transform:none!important;align-self:center!important}.topbar>.menu-toggle{width:42px!important;height:42px!important;padding:9px!important;display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;gap:5px!important;border-radius:11px!important}.topbar>.menu-toggle span{display:flex!important;flex-direction:column!important;gap:5px!important;width:21px!important;height:auto!important;font-size:0!important;line-height:0!important;filter:drop-shadow(0 0 3px #a66bff)!important}.topbar>.menu-toggle span i{display:block!important;width:21px!important;height:2px!important;border-radius:3px!important;background:#e9ddff!important}';
+                            document.head.appendChild(style);
+                          }
+                          var menu=document.querySelector('.topbar>.menu-toggle');
+                          var bars=menu&&menu.querySelector('span');
+                          if(bars&&!bars.dataset.nexoraBars){
+                            bars.textContent='';
+                            bars.dataset.nexoraBars='1';
+                            for(var i=0;i<3;i++){var line=document.createElement('i');bars.appendChild(line);}
+                          }
+                        })();
+                    """.trimIndent(), null)
                 }
             }
         }
@@ -109,7 +129,7 @@ class MainActivity : AppCompatActivity() {
         // Add a small breathing space below the Android status bar so the
         // website header (NEXORA logo and three-dot menu) is not pressed
         // against the very top edge of the app.
-        val headerTopGap = (24 * resources.displayMetrics.density).toInt()
+        val headerTopGap = (36 * resources.displayMetrics.density).toInt()
         root.addView(View(this), LinearLayout.LayoutParams(-1, headerTopGap))
         root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(offlineView, LinearLayout.LayoutParams(-1, 0, 1f))
