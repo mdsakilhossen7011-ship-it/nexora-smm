@@ -38,7 +38,10 @@ class MainActivity : AppCompatActivity() {
         // Match Android system bars to the NEXORA dark-neon theme.
         window.statusBarColor = Color.rgb(10, 8, 30)
         window.navigationBarColor = Color.rgb(10, 8, 30)
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE // Hide the phone status bar in the app.
+        // Keep Android's status bar visible so the phone time, network and battery remain on screen.
+        // The WebView is laid out below the system bar; the small native top gap keeps
+        // the NEXORA logo and three-dot menu comfortably away from the top edge.
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
