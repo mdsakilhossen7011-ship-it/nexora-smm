@@ -127,8 +127,25 @@ class MainActivity : AppCompatActivity() {
                             function renderNexoraGoogleButton(){
                               googleHost.innerHTML='<button type="button" id="nexoraNativeGoogleButton" style="width:100%;max-width:340px;min-height:48px;display:flex;align-items:center;justify-content:center;gap:12px;border:1px solid #dadce0;border-radius:8px;background:#fff;color:#202124;font-size:15px;font-weight:600;cursor:pointer;"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.01 13.22l7.98 6.19C11.88 13.72 17.48 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 37.98 46.98 31.81 46.98 24.55z"/><path fill="#FBBC05" d="M9.99 28.59A14.4 14.4 0 0 1 9.2 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.55 2.58 10.78l7.41-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.44-4.89 2.3-8.18 2.3-6.52 0-12.12-4.22-14.01-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continue with Google</span></button>';
                               var b=document.getElementById('nexoraNativeGoogleButton');
-                              if(b)b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();if(window.NexoraNative&&window.NexoraNative.signInWithGoogle){window.NexoraNative.signInWithGoogle();}else{b.querySelector('span').textContent='Please wait…';}});
+                              if(b)b.onclick=function(e){
+                                e.preventDefault();e.stopPropagation();
+                                var notice=document.getElementById('authNotice');
+                                if(notice)notice.textContent='Google sign-in is starting…';
+                                b.disabled=true;b.querySelector('span').textContent='Opening Google…';
+                                if(window.NexoraNative&&typeof window.NexoraNative.signInWithGoogle==='function'){
+                                  window.NexoraNative.signInWithGoogle();
+                                }else{
+                                  if(notice)notice.textContent='The app sign-in connection is unavailable. Close and reopen the app.';
+                                  b.disabled=false;b.querySelector('span').textContent='Continue with Google';
+                                }
+                              };
                             }
+                            window.nexoraNativeGoogleError=function(message){
+                              var notice=document.getElementById('authNotice');
+                              if(notice)notice.textContent=message||'Google sign-in failed. Please try again.';
+                              var b=document.getElementById('nexoraNativeGoogleButton');
+                              if(b){b.disabled=false;b.querySelector('span').textContent='Continue with Google';}
+                            };
                             renderNexoraGoogleButton();
                             var observer=new MutationObserver(function(){if(!document.getElementById('nexoraNativeGoogleButton'))renderNexoraGoogleButton();});
                             observer.observe(googleHost,{childList:true,subtree:true});
@@ -257,9 +274,13 @@ class MainActivity : AppCompatActivity() {
     inner class NexoraGoogleBridge {
         @JavascriptInterface
         fun signInWithGoogle() {
-            val currentHost = try { Uri.parse(webView.url ?: "").host } catch (_: Exception) { null }
-            if (currentHost != TRUSTED_HOST) return
             runOnUiThread {
+                val currentHost = try { Uri.parse(webView.url ?: "").host } catch (_: Exception) { null }
+                if (currentHost != TRUSTED_HOST) {
+                    webView.evaluateJavascript("window.nexoraNativeGoogleError('NEXORA page verification failed. Reload the app and try again.')", null)
+                    Toast.makeText(this@MainActivity, "NEXORA page verification failed", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
                 if (googleSignInInProgress) return@runOnUiThread
                 googleSignInInProgress = true
                 lifecycleScope.launch {
@@ -276,22 +297,26 @@ class MainActivity : AppCompatActivity() {
                         val result = CredentialManager.create(this@MainActivity)
                             .getCredential(this@MainActivity, request)
                         val credential = result.credential as? CustomCredential
-                            ?: throw IllegalStateException("Google sign-in credential পাওয়া যায়নি")
+                            ?: throw IllegalStateException("Google account credential পাওয়া যায়নি")
                         if (credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                             throw IllegalStateException("Google sign-in credential সঠিক নয়")
                         }
                         val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
                         val token = JSONObject.quote(googleCredential.idToken)
                         webView.evaluateJavascript(
-                            "if(window.handleNexoraGoogleCredential){window.handleNexoraGoogleCredential({credential:$token});}else{console.error('NEXORA Google callback missing');}",
+                            "if(window.handleNexoraGoogleCredential){window.handleNexoraGoogleCredential({credential:$token});}else{window.nexoraNativeGoogleError('NEXORA login handler পাওয়া যায়নি। পেজ রিলোড করে চেষ্টা করুন।');}",
                             null
                         )
                     } catch (error: Exception) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            error.message?.take(160) ?: "Google লগইন করা যায়নি। আবার চেষ্টা করুন।",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        val message = when {
+                            error is androidx.credentials.exceptions.GetCredentialCancellationException ->
+                                "Google sign-in বাতিল করা হয়েছে। আবার চেষ্টা করুন।"
+                            error.message.isNullOrBlank() ->
+                                "Google লগইন চালু করা যায়নি। ফোনের Google Play services পরীক্ষা করুন।"
+                            else -> "Google লগইন সমস্যা: " + error.message!!.take(180)
+                        }
+                        webView.evaluateJavascript("window.nexoraNativeGoogleError(${JSONObject.quote(message)})", null)
+                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
                     } finally {
                         googleSignInInProgress = false
                     }
