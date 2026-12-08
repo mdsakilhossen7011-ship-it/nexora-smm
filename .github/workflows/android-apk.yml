@@ -54,6 +54,13 @@ jobs:
             echo "HAS_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
             echo "Release signing secrets are incomplete; skipping signed release build."
           fi
+      - name: Print release certificate SHA-1
+        if: env.HAS_RELEASE_SIGNING == 'true'
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -alias "$ANDROID_KEY_ALIAS" -storepass "$ANDROID_KEYSTORE_PASSWORD" | awk '/SHA1:/{print "Release certificate SHA-1: " $2; found=1} END {if (!found) exit 1}
       - name: Build signed release APK
         if: env.HAS_RELEASE_SIGNING == 'true'
         working-directory: android
