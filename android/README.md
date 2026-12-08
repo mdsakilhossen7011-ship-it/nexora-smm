@@ -36,3 +36,8 @@ Push code is included, but real delivery is not active until the owner creates a
 ## Build delivery
 
 Every push that changes files under `android/` or this workflow runs the build. The debug APK is for testing; the signed release APK is the installable production package for same-app updates.
+
+
+## Native Google sign-in
+
+The Android WebView uses Android Credential Manager to obtain a Google ID token with the existing public Web OAuth client ID from `/api/auth/google-config`, then hands the token to the existing `/api/auth/google` website callback. This Android-only flow avoids Google Identity Services sign-in inside an embedded WebView.
