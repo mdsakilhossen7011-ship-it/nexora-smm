@@ -121,21 +121,23 @@ class MainActivity : AppCompatActivity() {
                             bars.dataset.nexoraBars='1';
                             for(var i=0;i<3;i++){var line=document.createElement('i');bars.appendChild(line);}
                           }
-                          // Replace the embedded Google Identity button only inside the Android app.
-                          var googleHost=document.getElementById('googleSignInButton');
-                          if(googleHost&&!googleHost.dataset.nexoraNativeReady){
-                            googleHost.dataset.nexoraNativeReady='1';
-                            googleHost.innerHTML='';
-                            googleHost.style.display='flex';
-                            googleHost.style.justifyContent='center';
-                            var googleBtn=document.createElement('button');
-                            googleBtn.type='button';
-                            googleBtn.textContent='G   Continue with Google';
-                            googleBtn.style.cssText='width:100%;max-width:340px;min-height:48px;border:1px solid #dadce0;border-radius:8px;background:#fff;color:#202124;font-size:15px;font-weight:600;cursor:pointer;';
-                            googleBtn.addEventListener('click',function(){
-                              if(window.NexoraNative&&window.NexoraNative.signInWithGoogle) window.NexoraNative.signInWithGoogle();
-                            });
-                            googleHost.appendChild(googleBtn);
+                          // Keep the website's original Google button/logo. Intercept its click
+                          // only in the Android app and hand the sign-in to native Credential Manager.
+                          if(!document.documentElement.dataset.nexoraGoogleClickBound){
+                            document.documentElement.dataset.nexoraGoogleClickBound='1';
+                            document.addEventListener('click',function(event){
+                              var target=event.target;
+                              var host=target&&target.closest?target.closest('#googleSignInButton'):null;
+                              if(!host)return;
+                              event.preventDefault();
+                              event.stopPropagation();
+                              if(event.stopImmediatePropagation)event.stopImmediatePropagation();
+                              if(window.NexoraNative&&typeof window.NexoraNative.signInWithGoogle==='function'){
+                                window.NexoraNative.signInWithGoogle();
+                              }else{
+                                console.error('NEXORA native Google bridge unavailable');
+                              }
+                            },true);
                           }
                         })();
                     """.trimIndent(), null)
@@ -249,7 +251,7 @@ class MainActivity : AppCompatActivity() {
             .build())
     }
 
-    private inner class NexoraGoogleBridge {
+    inner class NexoraGoogleBridge {
         @JavascriptInterface
         fun signInWithGoogle() {
             val currentHost = try { Uri.parse(webView.url ?: "").host } catch (_: Exception) { null }
