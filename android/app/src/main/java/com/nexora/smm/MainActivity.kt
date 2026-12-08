@@ -37,7 +37,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 
-private const val HOME_URL = "https://nexora-smm.onrender.com/"
+private const val HOME_URL = "https://nexora-smm.onrender.com"
 private const val TRUSTED_HOST = "nexora-smm.onrender.com"
 
 class MainActivity : AppCompatActivity() {
