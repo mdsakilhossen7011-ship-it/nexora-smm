@@ -82,7 +82,7 @@ document.addEventListener("click", (event) => {
     navLinks.classList.remove("open");
     menuToggle.setAttribute("aria-expanded", "false");
     menuToggle.setAttribute("aria-label", "Open navigation menu");
-    menuToggle.querySelector("span").textContent = "☰";
+    menuToggle.querySelector("span").textContent = menuToggle.classList.contains("home-three-dot-toggle") ? "•••" : "☰";
   }
 });
 
