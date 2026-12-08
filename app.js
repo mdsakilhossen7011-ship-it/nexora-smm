@@ -276,9 +276,6 @@ if (menuToggle && !navLinks.classList.contains("open")) {
   if (!home || location.hash === "#login" || location.hash === "#register") return;
   // The Android app already is the app; show this prompt only on the website.
   if (window.NexoraNative) return;
-  try {
-    if (localStorage.getItem("nexora-app-install-dismissed-v1") === "1") return;
-  } catch (_error) {}
   const notice = document.createElement("aside");
   notice.className = "nexora-app-install-notice";
   notice.setAttribute("role", "status");
@@ -289,7 +286,6 @@ if (menuToggle && !navLinks.classList.contains("open")) {
   document.head.appendChild(style);
   document.body.appendChild(notice);
   const close = () => {
-    try { localStorage.setItem("nexora-app-install-dismissed-v1","1"); } catch (_error) {}
     notice.classList.remove("is-visible");
     setTimeout(() => { notice.remove(); style.remove(); }, 260);
   };
