@@ -13,28 +13,17 @@
  const iconFor=(el)=>{const href=(el.getAttribute("href")||"").toLowerCase();const label=(el.textContent||"").trim().toLowerCase();if(el.matches(".menu-logout")||label==="logout")return "↪";if(href==="/"||label==="home")return "⌂";for(const [key,glyph] of menuIcons){if(href.includes(key)||label===key.replace("-"," "))return glyph;}return "";};
  menu.querySelectorAll("a,button").forEach(el=>{if(el.querySelector(".menu-icon"))return;const glyph=iconFor(el);if(!glyph)return;const icon=document.createElement("span");icon.className="menu-icon";icon.setAttribute("aria-hidden","true");icon.textContent=glyph;el.insertBefore(icon,el.firstChild);if(el.children.length===2&&el.lastElementChild===icon){const label=document.createElement("span");label.textContent=el.textContent.replace(glyph,"").trim();el.appendChild(label);}});
  const isOpen=()=>menu.classList.contains("is-open")||menu.classList.contains("open");
- // Keep the homepage's styled three-dot span intact; replacing button.textContent
- // removes that span and makes the control disappear because its CSS targets the span.
- function setToggleIcon(symbol){
-   if(toggle.classList.contains("home-three-dot-toggle")){
-     let icon=toggle.querySelector("span");
-     if(!icon){icon=document.createElement("span");icon.setAttribute("aria-hidden","true");toggle.replaceChildren(icon);}
-     icon.textContent=symbol;
-   }else{
-     toggle.textContent=symbol;
-   }
- }
  function open(){
    menu.hidden=false;menu.classList.add("is-open","open");
    backdrop.classList.add("is-open");document.body.classList.add("nexora-drawer-lock");
    toggle.setAttribute("aria-expanded","true");toggle.setAttribute("aria-label","Close navigation menu");
-   setToggleIcon("×");
+   toggle.textContent="×";
  }
  function close(){
    menu.classList.remove("is-open","open");backdrop.classList.remove("is-open");
    document.body.classList.remove("nexora-drawer-lock");
    toggle.setAttribute("aria-expanded","false");toggle.setAttribute("aria-label","Open navigation menu");
-   setToggleIcon("•••");
+   toggle.textContent=toggle.classList.contains("home-three-dot-toggle")?"•••":"☰";
  }
  // Capture the toggle before older page-specific click handlers can run.
  document.addEventListener("click",event=>{
