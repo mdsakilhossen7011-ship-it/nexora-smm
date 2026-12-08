@@ -121,23 +121,26 @@ class MainActivity : AppCompatActivity() {
                             bars.dataset.nexoraBars='1';
                             for(var i=0;i<3;i++){var line=document.createElement('i');bars.appendChild(line);}
                           }
-                          // Keep the website's original Google button/logo. Intercept its click
-                          // only in the Android app and hand the sign-in to native Credential Manager.
-                          if(!document.documentElement.dataset.nexoraGoogleClickBound){
-                            document.documentElement.dataset.nexoraGoogleClickBound='1';
-                            document.addEventListener('click',function(event){
-                              var target=event.target;
-                              var host=target&&target.closest?target.closest('#googleSignInButton'):null;
-                              if(!host)return;
-                              event.preventDefault();
-                              event.stopPropagation();
-                              if(event.stopImmediatePropagation)event.stopImmediatePropagation();
-                              if(window.NexoraNative&&typeof window.NexoraNative.signInWithGoogle==='function'){
-                                window.NexoraNative.signInWithGoogle();
-                              }else{
-                                console.error('NEXORA native Google bridge unavailable');
-                              }
-                            },true);
+                          // App-only native sign-in button: GIS iframe clicks cannot bubble to the WebView document.
+                          var googleHost=document.getElementById('googleSignInButton');
+                          if(googleHost&&!googleHost.dataset.nexoraNativeObserver){
+                            function renderNexoraGoogleButton(){
+                              googleHost.innerHTML='<button type="button" id="nexoraNativeGoogleButton" style="width:100%;max-width:340px;min-height:48px;display:flex;align-items:center;justify-content:center;gap:12px;border:1px solid #dadce0;border-radius:8px;background:#fff;color:#202124;font-size:15px;font-weight:600;cursor:pointer;"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.01 13.22l7.98 6.19C11.88 13.72 17.48 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 37.98 46.98 31.81 46.98 24.55z"/><path fill="#FBBC05" d="M9.99 28.59A14.4 14.4 0 0 1 9.2 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.55 2.58 10.78l7.41-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.44-4.89 2.3-8.18 2.3-6.52 0-12.12-4.22-14.01-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continue with Google</span></button>';
+                              var b=document.getElementById('nexoraNativeGoogleButton');
+                              if(b)b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();if(window.NexoraNative&&window.NexoraNative.signInWithGoogle){window.NexoraNative.signInWithGoogle();}else{b.querySelector('span').textContent='Please wait…';}});
+                            }
+                            renderNexoraGoogleButton();
+                            var observer=new MutationObserver(function(){if(!document.getElementById('nexoraNativeGoogleButton'))renderNexoraGoogleButton();});
+                            observer.observe(googleHost,{childList:true,subtree:true});
+                            googleHost.dataset.nexoraNativeObserver='1';
+                          }
+                          // Force the hamburger lines to remain purple/cyan in the Android app.
+                          var menu=document.querySelector('.topbar .menu-toggle');
+                          if(menu){
+                            menu.style.setProperty('background','rgba(19,12,43,.96)','important');
+                            menu.style.setProperty('border','1px solid rgba(168,85,247,.65)','important');
+                            menu.style.setProperty('color','#c084fc','important');
+                            menu.innerHTML='<span style="display:flex!important;flex-direction:column!important;gap:5px!important;width:21px!important;height:auto!important"><i style="display:block;width:21px;height:2px;border-radius:3px;background:linear-gradient(90deg,#a855f7,#22d3ee)"></i><i style="display:block;width:21px;height:2px;border-radius:3px;background:linear-gradient(90deg,#a855f7,#22d3ee)"></i><i style="display:block;width:21px;height:2px;border-radius:3px;background:linear-gradient(90deg,#a855f7,#22d3ee)"></i></span>';
                           }
                         })();
                     """.trimIndent(), null)
