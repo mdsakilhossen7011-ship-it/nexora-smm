@@ -12,7 +12,7 @@ on:
       - ".github/workflows/android-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -70,3 +70,14 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish direct APK download
+        if: env.HAS_RELEASE_SIGNING == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nexora-android-${{ github.run_number }}
+          name: NEXORA Android APK ${{ github.run_number }}
+          body: Direct APK download for NEXORA SMM Android app.
+          files: android/app/build/outputs/apk/release/app-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
