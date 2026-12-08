@@ -340,3 +340,11 @@ body.ff-modal-open{overflow:hidden}
  .ff-banner-copy small{padding:5px 8px;font-size:8px;letter-spacing:1.4px}
  .ff-banner-copy small:before{width:15px;height:15px;font-size:10px}
 }
+
+
+/* Free Fire live UID verification feedback */
+.ff-uid-result{margin:9px 0 0;padding:10px 12px;border:1px solid #46517a;border-radius:11px;background:#111a35;color:#cbd7ff;font-size:12px;font-weight:700;line-height:1.45;overflow-wrap:anywhere}
+.ff-uid-result[hidden]{display:none!important}
+.ff-uid-result.checking{border-color:#4778c9;color:#a9d5ff}
+.ff-uid-result.valid{border-color:#1b9d79;background:#0c302c;color:#80f0c8}
+.ff-uid-result.invalid{border-color:#bd5268;background:#351522;color:#ffb1c0}

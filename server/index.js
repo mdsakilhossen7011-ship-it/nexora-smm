@@ -351,6 +351,28 @@ app.patch("/api/me",requireAuth,asyncRoute(async(req,res)=>{
  const updated=await pool.query("UPDATE users SET full_name=$1,phone=$2 WHERE id=$3 RETURNING id,full_name,username,email,phone,role,created_at",[parsed.data.fullName,phone,req.user.id]);
  res.json({user:updated.rows[0]});
 }));
+app.get("/api/free-fire/lookup",rateLimit({windowMs:60*1000,limit:12,standardHeaders:true,legacyHeaders:false,message:{error:"Too many UID checks. Please wait a minute."}}),asyncRoute(async(req,res)=>{
+ const uid=String(req.query.uid||"").trim();
+ if(!/^[0-9]{6,12}$/.test(uid))return res.status(400).json({valid:false,error:"Enter a valid 6–12 digit Free Fire UID."});
+ let upstream;
+ try{
+  upstream=await fetch("https://buildspare.site/api/checkuid?uid="+encodeURIComponent(uid),{
+   headers:{"Accept":"application/json"},
+   signal:AbortSignal.timeout(10000)
+  });
+ }catch(error){
+  console.warn("Free Fire UID lookup unavailable:",error.message);
+  return res.status(502).json({valid:false,error:"UID verification is temporarily unavailable. Please try again."});
+ }
+ const raw=await upstream.text();let data;
+ try{data=raw?JSON.parse(raw):{};}catch{data={message:raw.slice(0,200)};}
+ const message=String(data?.message||data?.username||"").trim();
+ if(upstream.status===400||/uid\s+invalid|invalid\s+uid/i.test(message))
+  return res.status(200).json({valid:false,error:"This Free Fire UID is invalid. Please check the number."});
+ if(!upstream.ok||!message)
+  return res.status(502).json({valid:false,error:"Could not verify this UID right now. Please try again."});
+ res.set("Cache-Control","no-store").json({valid:true,playerName:message});
+}));
 app.get("/api/services",asyncRoute(async(_req,res)=>{
   const currency=await pool.query("SELECT migration_state FROM platform_currency_settings WHERE id=TRUE");
   const usdMode=currency.rows[0]?.migration_state==="dual_write";
