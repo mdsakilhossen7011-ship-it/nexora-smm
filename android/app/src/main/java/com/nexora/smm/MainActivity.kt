@@ -15,6 +15,19 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.JavascriptInterface
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.CustomCredential
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -31,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var offlineView: LinearLayout
     private var lockChecked = false
+    private var googleSignInInProgress = false
     private val prefs by lazy { getSharedPreferences("nexora_app", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,11 +121,28 @@ class MainActivity : AppCompatActivity() {
                             bars.dataset.nexoraBars='1';
                             for(var i=0;i<3;i++){var line=document.createElement('i');bars.appendChild(line);}
                           }
+                          // Replace the embedded Google Identity button only inside the Android app.
+                          var googleHost=document.getElementById('googleSignInButton');
+                          if(googleHost&&!googleHost.dataset.nexoraNativeReady){
+                            googleHost.dataset.nexoraNativeReady='1';
+                            googleHost.innerHTML='';
+                            googleHost.style.display='flex';
+                            googleHost.style.justifyContent='center';
+                            var googleBtn=document.createElement('button');
+                            googleBtn.type='button';
+                            googleBtn.textContent='G   Continue with Google';
+                            googleBtn.style.cssText='width:100%;max-width:340px;min-height:48px;border:1px solid #dadce0;border-radius:8px;background:#fff;color:#202124;font-size:15px;font-weight:600;cursor:pointer;';
+                            googleBtn.addEventListener('click',function(){
+                              if(window.NexoraNative&&window.NexoraNative.signInWithGoogle) window.NexoraNative.signInWithGoogle();
+                            });
+                            googleHost.appendChild(googleBtn);
+                          }
                         })();
                     """.trimIndent(), null)
                 }
             }
         }
+        webView.addJavascriptInterface(NexoraGoogleBridge(), "NexoraNative")
         offlineView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER
@@ -216,6 +247,73 @@ class MainActivity : AppCompatActivity() {
             .setSubtitle("Unlock with fingerprint")
             .setNegativeButtonText("Exit")
             .build())
+    }
+
+    private inner class NexoraGoogleBridge {
+        @JavascriptInterface
+        fun signInWithGoogle() {
+            val currentHost = try { Uri.parse(webView.url ?: "").host } catch (_: Exception) { null }
+            if (currentHost != TRUSTED_HOST) return
+            runOnUiThread {
+                if (googleSignInInProgress) return@runOnUiThread
+                googleSignInInProgress = true
+                lifecycleScope.launch {
+                    try {
+                        val webClientId = withContext(Dispatchers.IO) { fetchGoogleWebClientId() }
+                        val googleOption = GetGoogleIdOption.Builder()
+                            .setFilterByAuthorizedAccounts(false)
+                            .setServerClientId(webClientId)
+                            .setAutoSelectEnabled(false)
+                            .build()
+                        val request = GetCredentialRequest.Builder()
+                            .addCredentialOption(googleOption)
+                            .build()
+                        val result = CredentialManager.create(this@MainActivity)
+                            .getCredential(this@MainActivity, request)
+                        val credential = result.credential as? CustomCredential
+                            ?: throw IllegalStateException("Google sign-in credential পাওয়া যায়নি")
+                        if (credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                            throw IllegalStateException("Google sign-in credential সঠিক নয়")
+                        }
+                        val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                        val token = JSONObject.quote(googleCredential.idToken)
+                        webView.evaluateJavascript(
+                            "if(window.handleNexoraGoogleCredential){window.handleNexoraGoogleCredential({credential:$token});}else{console.error('NEXORA Google callback missing');}",
+                            null
+                        )
+                    } catch (error: Exception) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            error.message?.take(160) ?: "Google লগইন করা যায়নি। আবার চেষ্টা করুন।",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } finally {
+                        googleSignInInProgress = false
+                    }
+                }
+            }
+        }
+    }
+
+    private fun fetchGoogleWebClientId(): String {
+        val connection = (URL("$HOME_URL/api/auth/google-config").openConnection() as HttpURLConnection)
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 15000
+        connection.readTimeout = 15000
+        return try {
+            val response = connection.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(response)
+            val config = json.optJSONObject("config")
+            val clientId = config?.optString("clientId").orEmpty().ifBlank {
+                json.optString("clientId")
+            }
+            if (clientId.isBlank() || clientId == "null") {
+                throw IllegalStateException("Google Web Client ID পাওয়া যায়নি")
+            }
+            clientId
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun requestNotificationPermission() {
