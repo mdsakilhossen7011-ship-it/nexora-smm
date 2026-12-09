@@ -670,7 +670,9 @@ if(isFFReseller&&process.env.FF_RESELLER_ORDERS_ENABLED!=="true"){await client.q
    orderRow=(await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1",[orderId])).rows[0];
    return res.status(201).json({order:orderRow,message:"Order accepted by SMMCoder and queued for delivery.",providerOrderId});
   }catch(error){
-   if(error.providerRejected){await refundSmmCoderOrder(orderId,req.user.id,"Automatic refund: SMMCoder rejected order — "+error.message);const refunded=await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1",[orderId]);return res.status(502).json({order:refunded.rows[0],error:error.message,refunded:true});}
+   const providerError=String(error.message||"Unknown SMMCoder error").slice(0,500);
+   await pool.query("UPDATE orders SET provider_error=$1,updated_at=NOW() WHERE id=$2 AND user_id=$3",[providerError,orderId,req.user.id]);
+   if(error.providerRejected){await refundSmmCoderOrder(orderId,req.user.id,"Automatic refund: SMMCoder rejected order — "+providerError);const refunded=await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1",[orderId]);return res.status(502).json({order:refunded.rows[0],error:providerError,refunded:true});}
    const refreshed=await pool.query("SELECT id,status,charge_minor,created_at FROM orders WHERE id=$1",[orderId]);
    return res.status(201).json({order:refreshed.rows[0],message:"SMMCoder response was uncertain. Order is held for status checking; do not submit it again.",providerPending:true});
   }
@@ -941,14 +943,14 @@ app.get("/api/admin/orders",requireAuth,requireAdmin,asyncRoute(async(req,res)=>
   const status=allowed.includes(req.query.status)?req.query.status:null;
   const term=search?("%"+search+"%"):null;
   const r=await pool.query(
-    "SELECT o.id,o.target,o.quantity,o.charge_minor,o.charge_usd_minor,o.charge_currency,o.usd_to_bdt_rate_applied,o.status,o.created_at,o.updated_at,o.provider_order_id,s.name AS service_name,s.category,u.username,u.email FROM orders o JOIN services s ON s.id=o.service_id JOIN users u ON u.id=o.user_id WHERE ($1::text IS NULL OR o.status=$1) AND ($2::text IS NULL OR o.target ILIKE $2 OR s.name ILIKE $2 OR u.username ILIKE $2 OR u.email ILIKE $2 OR o.id::text ILIKE $2) ORDER BY o.created_at DESC LIMIT 200",
+    "SELECT o.id,o.target,o.quantity,o.charge_minor,o.charge_usd_minor,o.charge_currency,o.usd_to_bdt_rate_applied,o.status,o.created_at,o.updated_at,o.provider_order_id,o.provider_error,s.name AS service_name,s.category,u.username,u.email FROM orders o JOIN services s ON s.id=o.service_id JOIN users u ON u.id=o.user_id WHERE ($1::text IS NULL OR o.status=$1) AND ($2::text IS NULL OR o.target ILIKE $2 OR s.name ILIKE $2 OR u.username ILIKE $2 OR u.email ILIKE $2 OR o.id::text ILIKE $2) ORDER BY o.created_at DESC LIMIT 200",
     [status,term]
   );
   res.json({orders:r.rows});
 }));
 app.get("/api/admin/orders/:id",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
   const r=await pool.query(
-    "SELECT o.id,o.user_id,o.target,o.quantity,o.charge_minor,o.charge_usd_minor,o.charge_currency,o.usd_to_bdt_rate_applied,o.status,o.created_at,o.updated_at,o.provider_order_id,s.name AS service_name,s.category,u.full_name,u.username,u.email,u.phone FROM orders o JOIN services s ON s.id=o.service_id JOIN users u ON u.id=o.user_id WHERE o.id=$1",
+    "SELECT o.id,o.user_id,o.target,o.quantity,o.charge_minor,o.charge_usd_minor,o.charge_currency,o.usd_to_bdt_rate_applied,o.status,o.created_at,o.updated_at,o.provider_order_id,o.provider_error,s.name AS service_name,s.category,u.full_name,u.username,u.email,u.phone FROM orders o JOIN services s ON s.id=o.service_id JOIN users u ON u.id=o.user_id WHERE o.id=$1",
     [req.params.id]
   );
   if(!r.rowCount)return res.status(404).json({error:"Order not found."});
@@ -1475,6 +1477,7 @@ pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code VARCHAR(32)
    .then(()=>pool.query("ALTER TABLE services ADD COLUMN IF NOT EXISTS provider_cancel BOOLEAN"))
    .then(()=>pool.query("ALTER TABLE services ADD COLUMN IF NOT EXISTS provider_delivery_time VARCHAR(160)"))
    .then(()=>pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS provider_remains INTEGER"))
+   .then(()=>pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS provider_error TEXT"))
    .then(()=>pool.query("CREATE INDEX IF NOT EXISTS orders_service_id_idx ON orders(service_id)"))
   .then(()=>pool.query("UPDATE services SET enabled=FALSE,provider_service_id=NULL,supplier_rate_usd_per_1000=0,description='Archived legacy social service. Supplier integration removed; this service is disabled.' WHERE description LIKE 'Imported from SMMEXO.%' OR (category IN ('facebook','instagram','tiktok','youtube','telegram') AND provider_service_id ~ '^[0-9]+$')"))
   .then(()=>pool.query("CREATE TABLE IF NOT EXISTS currency_settings (id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK(id=TRUE),usd_to_bdt_rate NUMERIC(12,4) NOT NULL DEFAULT 0 CHECK(usd_to_bdt_rate>=0),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by UUID REFERENCES users(id) ON DELETE SET NULL)"))
