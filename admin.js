@@ -223,14 +223,14 @@ async function selectAndEnableVisibleServices(){
  const buckets=[...groups.values()];
  for(const bucket of buckets)bucket.sort((a,b)=>Number(a.cost_per_1000_minor||0)-Number(b.cost_per_1000_minor||0)||String(a.name).localeCompare(String(b.name)));
  const services=[];
- for(let round=0;services.length<100;round++){let added=false;for(const bucket of buckets){if(bucket[round]&&services.length<100){services.push(bucket[round]);added=true;}}if(!added)break;}
+ for(let round=0;services.length<200;round++){let added=false;for(const bucket of buckets){if(bucket[round]&&services.length<200){services.push(bucket[round]);added=true;}}if(!added)break;}
  if(!services.length){status.textContent="এই Category-তে SMMCoder-এর কোনো সার্ভিস নেই।";return;}
  const serviceIds=services.map(s=>s.id).filter(Boolean);
  if(!serviceIds.length){status.textContent="কোনো valid service ID পাওয়া যায়নি।";return;}
  const disabledCount=services.filter(s=>!s.enabled).length;
- if(!disabledCount){status.textContent="এই ১০০টি বা তার কম সার্ভিস আগেই Enable আছে।";return;}
+ if(!disabledCount){status.textContent="এই ২০০টি বা তার কম সার্ভিস আগেই Enable আছে।";return;}
  const categoryName=serviceCategories[category]||category;
- if(!confirm(categoryName+" Category-র "+services.length+"টি balanced service (লাইক, কমেন্ট, ফলোয়ার, ভিউ ইত্যাদি) এর supplier cost থেকে ৳135/USD ধরে ৭% লাভসহ Selling Price auto set করে Enable হবে। Purchase rates provider catalogue থেকে নেওয়া।"))return;
+ if(!confirm(categoryName+" Category-র "+services.length+"টি balanced service (লাইক, কমেন্ট, ফলোয়ার, ভিউ ইত্যাদি) এর supplier cost থেকে ৳130/USD ধরে ১০% লাভসহ Selling Price auto set করে Enable হবে। Purchase rates provider catalogue থেকে নেওয়া।"))return;
  button.disabled=true;status.textContent=services.length+"টি সার্ভিস Select ও Enable হচ্ছে…";
  serviceIds.forEach(id=>selectedServiceIds.add(id));
  document.querySelectorAll("#servicesList .service-card input[type=checkbox]").forEach(box=>{box.checked=serviceIds.includes(box.dataset.serviceId)});
@@ -238,7 +238,7 @@ async function selectAndEnableVisibleServices(){
  try{
   const data=await request("/admin/services/bulk-enable",{method:"PATCH",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({serviceIds})});
   selectedServiceIds.clear();updateBulkPricingControls();
-  status.textContent="সফল: "+data.enabledCount+"টি "+categoryName+" সার্ভিসে ৳135/USD conversion ও ৭% লাভসহ Selling Price auto set করে Enable হয়েছে।";
+  status.textContent="সফল: "+data.enabledCount+"টি "+categoryName+" সার্ভিসে ৳130/USD conversion ও ১০% লাভসহ Selling Price auto set করে Enable হয়েছে।";
   await loadServices();
  }catch(error){status.textContent="Enable করা যায়নি: "+error.message;}
  finally{button.disabled=false;}
@@ -253,9 +253,9 @@ async function checkSmmCoderConnection(){
 }
 async function syncSmmCoderServices(){
  const button=document.getElementById("syncSmmCoder"),status=document.getElementById("smmCoderStatus"),result=document.getElementById("smmCoderSyncResult");
- if(!confirm("Fetch SMMCoder's current service list and import supported Facebook, Instagram, TikTok, YouTube and Telegram services with a 7% markup? New services remain DISABLED; existing service enable/disable states are preserved."))return;
+ if(!confirm("Fetch SMMCoder's current service list and import supported Facebook, Instagram, TikTok, YouTube and Telegram services with 10% markup at ৳130 per USD, up to 200 balanced services per platform? New services remain DISABLED; existing service enable/disable states are preserved."))return;
  button.disabled=true;status.textContent="Syncing…";result.textContent="Fetching provider catalogue and calculating prices…";
- try{const d=await request("/admin/smmcoder/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});status.textContent="Sync complete";const c=d.counts||{};result.textContent="Imported "+d.importedCount+" · Updated "+d.updatedCount+" · Skipped "+d.skippedCount+" · Per platform: FB "+(c.facebook||0)+", IG "+(c.instagram||0)+", TikTok "+(c.tiktok||0)+", YouTube "+(c.youtube||0)+", Telegram "+(c.telegram||0)+" · ৳135/USD · +7%. New services remain disabled.";await loadServices();}
+ try{const d=await request("/admin/smmcoder/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});status.textContent="Sync complete";const c=d.counts||{};result.textContent="Imported "+d.importedCount+" · Updated "+d.updatedCount+" · Skipped "+d.skippedCount+" · Per platform: FB "+(c.facebook||0)+", IG "+(c.instagram||0)+", TikTok "+(c.tiktok||0)+", YouTube "+(c.youtube||0)+", Telegram "+(c.telegram||0)+" · ৳130/USD · +10%. New services remain disabled.";await loadServices();}
  catch(e){status.textContent="Sync failed";result.textContent=e.message;}
  finally{button.disabled=false;}
 }
