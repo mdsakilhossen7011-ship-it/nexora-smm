@@ -1042,7 +1042,7 @@ app.get("/api/admin/smmcoder/status",requireAuth,requireAdmin,asyncRoute(async(_
 }));
 app.post("/api/admin/smmcoder/sync",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
  if(!process.env.SMM_PROVIDER_API_KEY)return res.status(503).json({error:"SMM_PROVIDER_API_KEY is not configured in Render."});
- const usdToBdt=135;
+ const usdToBdt=130,markupPercent=10,perPlatformLimit=200;
  const raw=await smmCoderRequest("services");
  if(!Array.isArray(raw))return res.status(502).json({error:"SMMCoder service list response is not a valid array."});
  const client=await pool.connect();const imported=[],updated=[],skipped=[],valid=[];
@@ -1054,36 +1054,33 @@ app.post("/api/admin/smmcoder/sync",requireAuth,requireAdmin,asyncRoute(async(re
    const providerId=String(item?.service??"").trim(),category=smmCoderCategory(item);
    const name=String(item?.name||"").trim().slice(0,160);
    const rate=Number(item?.rate),min=Number(item?.min),max=Number(item?.max);
-   if(!/^\d+$/.test(providerId)||!category||!name||!Number.isFinite(rate)||rate<=0||!Number.isSafeInteger(min)||!Number.isSafeInteger(max)||min<1||max<min){skipped.push({service:providerId||"unknown",reason:"Unsupported category or invalid/non-positive supplier rate or quantity"});continue;}
+   if(!/^\\d+$/.test(providerId)||!category||!name||!Number.isFinite(rate)||rate<=0||!Number.isSafeInteger(min)||!Number.isSafeInteger(max)||min<1||max<min){skipped.push({service:providerId||"unknown",reason:"Unsupported category or invalid supplier rate/quantity"});continue;}
    valid.push({...item,__providerId:providerId,__category:category,__kind:smmCoderServiceKind(item)});
   }
-  const selected=smmCoderSelectBalanced(valid,100);
-  for(const category of categories){
-   const ids=selected.filter(item=>item.__category===category).map(item=>"smmcoder:"+item.__providerId);
-   if(valid.some(item=>item.__category===category)){
-    await client.query("UPDATE services SET enabled=FALSE,updated_at=NOW() WHERE provider_service_id LIKE 'smmcoder:%' AND category=$1 AND NOT (provider_service_id=ANY($2::text[]))",[category,ids]);
-   }
-  }
+  // Keep a balanced mix of service types; within each type, cheapest supplier rates are selected first.
+  const selected=smmCoderSelectBalanced(valid,perPlatformLimit);
   for(const item of selected){
    const providerId=item.__providerId,category=item.__category,name=String(item.name||"").trim().slice(0,160),type=String(item.type||"Default").trim().slice(0,80);
    const rate=Number(item.rate),min=Number(item.min),max=Number(item.max),kind=item.__kind;
-   const costMinor=Math.ceil(rate*usdToBdt*100),sellingMinor=Math.ceil(costMinor*1.07);
+   const costMinor=Math.ceil(rate*usdToBdt*100),sellingMinor=Math.ceil(costMinor*(1+markupPercent/100));
    const refill=item.refill===true,cancel=item.cancel===true;
-   const description=[String(item.category||category),"Service group: "+kind,"Provider type: "+type,"Refill: "+(refill?"Available":"Not available"),"Cancel: "+(cancel?"Available":"Not available"),"Supplier rate: $"+rate+" USD per 1,000","USD conversion: ৳135 per USD","Delivery time: Not provided by SMMCoder API"].join(" · ").slice(0,2000);
+   const description=[String(item.category||category),"Service group: "+kind,"Provider type: "+type,"Refill: "+(refill?"Available":"Not available"),"Cancel: "+(cancel?"Available":"Not available"),"Supplier rate: $"+rate+" USD per 1,000","USD conversion: ৳130 per USD","Delivery time: Not provided by SMMCoder API"].join(" · ").slice(0,2000);
    const existing=await client.query("SELECT id,enabled FROM services WHERE provider_service_id=$1 LIMIT 1",["smmcoder:"+providerId]);
    if(existing.rowCount){
-    await client.query("UPDATE services SET category=$1,name=$2,description=$3,price_per_1000_minor=$4,cost_per_1000_minor=$5,supplier_rate_usd_per_1000=$6,price_usd_minor=CEIL($6::numeric*100*1.07)::bigint,cost_usd_minor=CEIL($6::numeric*100)::bigint,supplier_cost_currency='USD',selling_currency='USD',min_quantity=$7,max_quantity=$8,provider_type=$9,provider_refill=$10,provider_cancel=$11,provider_delivery_time=NULL,updated_at=NOW() WHERE id=$12",[category,name,description,sellingMinor,costMinor,rate,min,max,type,refill,cancel,existing.rows[0].id]);
-    updated.push({id:existing.rows[0].id,providerServiceId:providerId,enabled:existing.rows[0].enabled,kind});counts[category]++;
+    // Preserve all existing service details and status; only refresh supplier and selling rates.
+    await client.query("UPDATE services SET price_per_1000_minor=$1,cost_per_1000_minor=$2,supplier_rate_usd_per_1000=$3,price_usd_minor=CEIL($3::numeric*100*1.10)::bigint,cost_usd_minor=CEIL($3::numeric*100)::bigint,updated_at=NOW() WHERE id=$4",[sellingMinor,costMinor,rate,existing.rows[0].id]);
+    updated.push({id:existing.rows[0].id,providerServiceId:providerId,enabled:existing.rows[0].enabled,kind,rate});counts[category]++;
    }else{
-    const inserted=await client.query("INSERT INTO services(category,name,description,price_per_1000_minor,cost_per_1000_minor,supplier_rate_usd_per_1000,price_usd_minor,cost_usd_minor,supplier_cost_currency,selling_currency,min_quantity,max_quantity,provider_service_id,provider_type,provider_refill,provider_cancel,provider_delivery_time,enabled) VALUES($1,$2,$3,$4,$5,$6,CEIL($6::numeric*100*1.07)::bigint,CEIL($6::numeric*100)::bigint,'USD','USD',$7,$8,$9,$10,$11,$12,NULL,FALSE) RETURNING id",[category,name,description,sellingMinor,costMinor,rate,min,max,"smmcoder:"+providerId,type,refill,cancel]);
-    imported.push({id:inserted.rows[0].id,providerServiceId:providerId,enabled:false,kind});counts[category]++;
+    const inserted=await client.query("INSERT INTO services(category,name,description,price_per_1000_minor,cost_per_1000_minor,supplier_rate_usd_per_1000,price_usd_minor,cost_usd_minor,supplier_cost_currency,selling_currency,min_quantity,max_quantity,provider_service_id,provider_type,provider_refill,provider_cancel,provider_delivery_time,enabled) VALUES($1,$2,$3,$4,$5,$6,CEIL($6::numeric*100*1.10)::bigint,CEIL($6::numeric*100)::bigint,'USD','USD',$7,$8,$9,$10,$11,$12,NULL,FALSE) RETURNING id",[category,name,description,sellingMinor,costMinor,rate,min,max,"smmcoder:"+providerId,type,refill,cancel]);
+    imported.push({id:inserted.rows[0].id,providerServiceId:providerId,enabled:false,kind,rate});counts[category]++;
    }
   }
-  for(const item of valid){if(!selected.some(s=>s.__providerId===item.__providerId))skipped.push({service:item.__providerId,reason:"Outside the balanced 100-service limit for "+item.__category});}
-  await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,details) VALUES($1,'smmcoder_services_synced','provider',$2::jsonb)",[req.user.id,JSON.stringify({provider:"SMMCODER",imported:imported.length,updated:updated.length,skipped:skipped.length,markupPercent:7,usdToBdt,perPlatformLimit:100,counts})]);
+  for(const item of valid){if(!selected.some(s=>s.__providerId===item.__providerId))skipped.push({service:item.__providerId,reason:"Outside the 200-service selection for "+item.__category});}
+  const missingFromLive=await client.query("SELECT COUNT(*)::int AS count FROM services WHERE provider_service_id LIKE 'smmcoder:%' AND NOT (split_part(provider_service_id,':',2)=ANY($1::text[]))",[valid.map(item=>item.__providerId)]);
+  await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,details) VALUES($1,'smmcoder_services_synced','provider',$2::jsonb)",[req.user.id,JSON.stringify({provider:"SMMCODER",imported:imported.length,updated:updated.length,skipped:skipped.length,markupPercent,usdToBdt,perPlatformLimit,counts,missingFromLive:missingFromLive.rows[0].count,selection:"balanced service types, lowest supplier rates first",existingServiceFieldsPreserved:true,noServicesDisabled:true})]);
   await client.query("COMMIT");
  }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
- res.set("Cache-Control","no-store").json({ok:true,total:raw.length,importedCount:imported.length,updatedCount:updated.length,skippedCount:skipped.length,imported,updated,skipped,counts,perPlatformLimit:100,markupPercent:7,usdToBdt,enabled:false,message:"Selected up to 100 balanced services per platform. Prices use the provider's rate per 1,000 × ৳135/USD, then add 7%. Newly imported services remain disabled."});
+ res.set("Cache-Control","no-store").json({ok:true,total:raw.length,validCount:valid.length,importedCount:imported.length,updatedCount:updated.length,skippedCount:skipped.length,imported,updated,skipped,counts,perPlatformLimit,markupPercent,usdToBdt,enabled:false,message:"Selected up to 200 services per platform with a balanced mix of followers, likes, comments and views; cheapest rates first. Existing services retain their details and enabled status. Missing services are not disabled or deleted. New services remain disabled for admin review. BDT price = supplier USD rate × ৳130 + 10%."});
 }));
 app.get("/api/admin/services",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
  const r=await pool.query("SELECT s.id,s.category,s.name,s.description,s.price_per_1000_minor,s.cost_per_1000_minor,s.supplier_rate_usd_per_1000,s.min_quantity,s.max_quantity,s.provider_service_id,s.provider_type,s.provider_refill,s.provider_cancel,s.provider_delivery_time,s.enabled,s.created_at,s.updated_at,COALESCE(oc.order_count,0)::int AS order_count FROM services s LEFT JOIN (SELECT service_id,COUNT(*)::int AS order_count FROM orders GROUP BY service_id) oc ON oc.service_id=s.id WHERE s.description NOT LIKE 'Archived legacy social service.%' ORDER BY s.category,s.name");
