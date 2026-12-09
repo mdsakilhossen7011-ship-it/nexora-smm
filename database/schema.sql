@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS orders (
   charge_minor BIGINT NOT NULL CHECK (charge_minor >= 0),
   status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','completed','canceled','refunded')),
   provider_order_id VARCHAR(160),
+  provider_error TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
