@@ -637,7 +637,7 @@ if(isFFReseller&&process.env.FF_RESELLER_ORDERS_ENABLED!=="true"){await client.q
     chargeUsd=(BigInt(s.price_usd_minor)*BigInt(q)+999n)/1000n;
     charge=usdMinorToBdtMinor(chargeUsd,appliedRate);
   }else{
-    charge=(BigInt(s.price_per_1000_minor)*BigInt(q)+999n)/1000n;
+    charge=(BigInt(s.price_per_1000_minor)*BigInt(q)/1000n);if(isFF)charge=(charge/100n)*100n;
     chargeUsd=dualWrite?bdtMinorToUsdMinor(charge,appliedRate):null;
   }
   const wallet=await client.query(dualWrite
