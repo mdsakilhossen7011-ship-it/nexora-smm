@@ -1054,7 +1054,7 @@ app.post("/api/admin/smmcoder/sync",requireAuth,requireAdmin,asyncRoute(async(re
    const providerId=String(item?.service??"").trim(),category=smmCoderCategory(item);
    const name=String(item?.name||"").trim().slice(0,160);
    const rate=Number(item?.rate),min=Number(item?.min),max=Number(item?.max);
-   if(!/^\\d+$/.test(providerId)||!category||!name||!Number.isFinite(rate)||rate<=0||!Number.isSafeInteger(min)||!Number.isSafeInteger(max)||min<1||max<min){skipped.push({service:providerId||"unknown",reason:"Unsupported category or invalid supplier rate/quantity"});continue;}
+   if(!/^\d+$/.test(providerId)||!category||!name||!Number.isFinite(rate)||rate<=0||!Number.isSafeInteger(min)||!Number.isSafeInteger(max)||min<1||max<min){skipped.push({service:providerId||"unknown",reason:"Unsupported category or invalid supplier rate/quantity"});continue;}
    valid.push({...item,__providerId:providerId,__category:category,__kind:smmCoderServiceKind(item)});
   }
   // Keep a balanced mix of service types; within each type, cheapest supplier rates are selected first.
@@ -1111,8 +1111,8 @@ app.patch("/api/admin/services/bulk-pricing",requireAuth,requireAdmin,asyncRoute
 
 
 app.patch("/api/admin/services/bulk-enable",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
- const parsed=z.object({serviceIds:z.array(z.string().uuid()).min(1).max(100)}).safeParse(req.body);
- if(!parsed.success)return res.status(400).json({error:"Select 1–100 valid services from one category."});
+ const parsed=z.object({serviceIds:z.array(z.string().uuid()).min(1).max(200)}).safeParse(req.body);
+ if(!parsed.success)return res.status(400).json({error:"Select 1–200 valid services from one category."});
  const serviceIds=[...new Set(parsed.data.serviceIds)];
  if(serviceIds.length!==parsed.data.serviceIds.length)return res.status(400).json({error:"Duplicate service IDs are not allowed."});
  const client=await pool.connect();
@@ -1122,12 +1122,12 @@ app.patch("/api/admin/services/bulk-enable",requireAuth,requireAdmin,asyncRoute(
   if(selected.rowCount!==serviceIds.length){await client.query("ROLLBACK");return res.status(404).json({error:"Some services were not found. No prices or service statuses were changed; refresh and try again."});}
   const missingCost=selected.rows.filter(row=>Number(row.cost_per_1000_minor)<=0);
   if(missingCost.length){await client.query("ROLLBACK");return res.status(400).json({error:missingCost.length+" selected service(s) have no valid purchase cost. Set/sync their supplier cost first. No services were enabled."});}
-  const updated=await client.query("UPDATE services SET price_per_1000_minor=CEIL(cost_per_1000_minor*1.07)::bigint,enabled=TRUE,updated_at=NOW() WHERE id=ANY($1::uuid[]) RETURNING id,category,price_per_1000_minor,cost_per_1000_minor",[serviceIds]);
+  const updated=await client.query("UPDATE services SET price_per_1000_minor=CEIL(cost_per_1000_minor*1.10)::bigint,enabled=TRUE,updated_at=NOW() WHERE id=ANY($1::uuid[]) RETURNING id,category,price_per_1000_minor,cost_per_1000_minor",[serviceIds]);
   const counts={};
   for(const row of updated.rows)counts[row.category]=(counts[row.category]||0)+1;
-  await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,details) VALUES($1,'services_bulk_enabled','service',$2::jsonb)",[req.user.id,JSON.stringify({service_ids:serviceIds,count:updated.rowCount,category_counts:counts,markup_percent:7,auto_pricing:true})]);
+  await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,details) VALUES($1,'services_bulk_enabled','service',$2::jsonb)",[req.user.id,JSON.stringify({service_ids:serviceIds,count:updated.rowCount,category_counts:counts,markup_percent:10,auto_pricing:true})]);
   await client.query("COMMIT");
-  res.json({ok:true,enabledCount:updated.rowCount,counts,markupPercent:7,autoPricedCount:updated.rowCount});
+  res.json({ok:true,enabledCount:updated.rowCount,counts,markupPercent:10,autoPricedCount:updated.rowCount});
  }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
 }));
 
