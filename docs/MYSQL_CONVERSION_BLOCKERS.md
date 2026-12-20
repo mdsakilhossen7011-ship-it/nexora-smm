@@ -89,3 +89,10 @@ These are static source-scan counts, not a complete SQL parser or proof that eac
 ## Adapter follow-up
 
 The adapter now validates the MySQL URL and uses the text protocol for parameter-free statements such as transaction commands and DDL, while using prepared execution when parameters are supplied. Eight focused adapter tests are present. GitHub Actions is configured to run `npm test` on pushes to `mysql-migration`; the run for commit `03c77d0d19c501cc463e36aa08c96030d5409fd1` passed. A later documentation-only commit is still running.
+
+
+## Latest schema and query inventory documents
+
+- `docs/MYSQL_SQL_INVENTORY.md` lists query-call lines flagged by a static scan for PostgreSQL-specific SQL patterns. It is a triage aid only; it is not a full SQL parser and does not mark any route as converted.
+- `docs/MYSQL_SCHEMA_COVERAGE.md` compares table names in the PostgreSQL base schema, MySQL draft, and literal runtime CREATE/ALTER statements. The draft includes the base-schema table names and the runtime table names found by this limited scan, but this is not proof of column-level or behavioral completeness.
+- The current MySQL draft must remain draft-only. Numbered migrations should not be generated until every runtime column, index, constraint, default, seed action, and query dependency has been checked.
