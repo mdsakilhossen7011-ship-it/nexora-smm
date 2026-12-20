@@ -16,3 +16,5 @@ jobs:
           node --check server/index.js
           node --check server/smmcoder.js
           node --check admin.js
+      - name: Run automated tests
+        run: npm test
