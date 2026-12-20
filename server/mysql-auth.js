@@ -44,6 +44,30 @@ async function createSession(client, userId, tokenHash, now = new Date()) {
   return { id, user_id: userId, token_hash: tokenHash, expires_at: expiresAt };
 }
 
+async function findActiveReferrer(client, referralCode) {
+  const result = await client.query(
+    "SELECT id FROM users WHERE UPPER(referral_code)=UPPER(?) AND status='active' LIMIT 1",
+    [referralCode]
+  );
+  return result.rows[0] || null;
+}
+
+async function initializeUserFinancialAccounts(client, userId) {
+  const currency = await client.query(
+    "SELECT migration_state FROM platform_currency_settings WHERE id=TRUE LIMIT 1 FOR SHARE"
+  );
+  const dualWrite = currency.rows[0]?.migration_state === "dual_write";
+  const usdBalance = dualWrite ? 0 : null;
+  await client.query(
+    "INSERT IGNORE INTO wallet_accounts(user_id,balance_usd_minor) VALUES(?,?)",
+    [userId, usdBalance]
+  );
+  await client.query(
+    "INSERT IGNORE INTO commission_accounts(user_id,balance_usd_minor) VALUES(?,?)",
+    [userId, usdBalance]
+  );
+}
+
 async function findLoginUser(client, login) {
   const result = await client.query(
     "SELECT id,password_hash,status FROM users WHERE LOWER(email)=LOWER(?) OR LOWER(username)=LOWER(?) LIMIT 1",
