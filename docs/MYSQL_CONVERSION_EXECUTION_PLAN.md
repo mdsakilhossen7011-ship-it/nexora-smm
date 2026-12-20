@@ -1,0 +1,57 @@
+# MySQL conversion execution plan (static review)
+
+Branch: `mysql-migration`  
+Source reviewed: `server/index.js` (1,505 lines; 158,011 characters at review time).  
+Status: planning document only. No application SQL has been rewritten and no MySQL server has been exercised.
+
+## Conversion order
+
+Do not switch the application to MySQL in one global replacement. Convert and test in this order:
+
+1. **Connection and query contract** — isolate the database interface, preserve SELECT rows and write metadata, normalize duplicate-key errors, and make transaction lifecycle explicit. The current adapter is not imported by `server/index.js` and does not implement PostgreSQL `RETURNING`.
+2. **Read-only/simple routes** — health checks, public catalogue reads, profile reads, list/search filters. Convert casts, ILIKE, array parameters, JSON extraction, and aggregate casts explicitly.
+3. **Identity and sessions** — signup, Google signup/login, password login, profile update, token/session expiry. Preserve UUID values and the exact session cookie/token hash behavior.
+4. **Wallet and money requests** — convert every transaction with row locks and conditional updates. Prove no double-spend, duplicate deposit, or double-withdrawal is possible under concurrent requests.
+5. **Order placement/refund/provider callbacks** — preserve idempotency, provider state transitions, refunds, provider error/remains fields, and transaction boundaries.
+6. **Admin, referrals, support, attachments, ads, notifications** — preserve all role checks, audit trails, binary attachment bytes, and existing settings.
+7. **Startup schema and seeds** — replace chained PostgreSQL DDL with ordered, versioned, repeat-safe MySQL migrations. Never replay legacy cleanup or seed actions without checking live data.
+
+## High-risk SQL locations found in the current source
+
+| Source line | PostgreSQL feature | Required MySQL treatment |
+|---:|---|---|
+| 199, 268, 308, 368, 408, 486, 564, 582, 655 | `RETURNING` | Separate write from follow-up SELECT or use insertId only where semantics are identical; handle concurrency carefully. |
+| 248, 589, 620, 651–652, 812, 830, 838, 1128 | `FOR UPDATE` | Keep inside InnoDB transactions; verify indexes and lock scope. |
+| 389–390, 655, 1201, 1330 | `ON CONFLICT` | Use correct `ON DUPLICATE KEY` / insert-ignore semantics; preserve conflict target and update behavior. |
+| 202, 430, 467, 665, 859, 1277 | JSONB casts / JSON data | Store valid JSON and bind strings/objects consistently; remove PG casts. |
+| 936, 1277, 1394 | `::text`, `ILIKE`, aggregate casts | Use explicit nullable predicates, case-insensitive collation or LOWER/LIKE, and numeric casts where needed. |
+| 1111, 1128, 1132 | `ANY(...::uuid[])` | Use a validated dynamic placeholder list or a temporary table; do not interpolate user values. |
+| 167, 276, 313, 331, 382, 430 | PostgreSQL interval syntax | Use MySQL `INTERVAL n UNIT` syntax with fixed units or bound numeric values. |
+| 1458–1474 | `gen_random_uuid()`, UUID, JSONB, BYTEA, TIMESTAMPTZ | Replace DDL with MySQL 8 types/defaults and application-generated UUIDs where needed. |
+| 1475 | `BYTEA` and `ADD COLUMN IF NOT EXISTS` | Use LONGBLOB and a migration-version check; avoid assuming all MySQL versions support identical DDL. |
+| 1486 | PostgreSQL legacy SMMEXO cleanup | Decide explicitly whether to preserve historical rows and disable only the intended legacy records. |
+
+## Concrete correctness traps
+
+- `UPDATE ... RETURNING` currently supplies values used in refund and order response logic. A MySQL write header alone is not an equivalent result.
+- `ON CONFLICT(id) DO NOTHING RETURNING ...` at the order placement path is an idempotency boundary. Replacing it with a generic upsert can accidentally overwrite an existing order or duplicate a provider submission.
+- `ANY($1::uuid[])` appears in bulk service update paths. The replacement must validate array size and use bound parameters.
+- `ILIKE` behavior depends on MySQL collation. Do not silently change case/accent matching.
+- `FOR UPDATE` is safe only when the full read/check/write sequence stays on the same connection and transaction.
+- JSON payloads, support attachment BLOBs, money values, timestamps, and UUIDs need round-trip tests.
+- The startup chain at lines 1458 onward performs schema creation, alterations, seeds, and legacy cleanup. It must not run as an uncontrolled sequence during each app start after conversion.
+
+## Minimum acceptance tests before any cutover
+
+1. MySQL 8 integration tests against an empty database and a second run against the already-migrated database.
+2. Signup/login/Google login and persistent sessions.
+3. Concurrent wallet debits, concurrent duplicate deposit submissions, and concurrent withdrawal review.
+4. Order submission retry and duplicate provider callback; prove one supplier order and one wallet debit.
+5. Refund and cancellation preserve original BDT/USD amounts and ledger history exactly.
+6. Admin role checks, referral commission, support ticket history and attachment byte-for-byte round trip.
+7. Compare PostgreSQL export to MySQL import: row counts per table, primary IDs, wallet/commission balances, ledger sums, pending money requests, order statuses, and attachment lengths.
+8. Smoke test both suppliers without placing paid customer orders; use controlled test fixtures or supplier sandbox if available.
+
+## Safety boundary
+
+The production Render app, Neon database, and default branch must remain unchanged until all acceptance tests pass and the user explicitly approves a cutover. This plan does not authorize deployment, data deletion, live schema changes, or a merge.
