@@ -71,7 +71,13 @@ test("dual-currency update requires both USD deltas and initialized shadow balan
   await assert.rejects(wallet.applyBalanceDelta(fakeClient([]), {
     accountType: "wallet", userId: "u1", balanceDeltaMinor: "1",
     usdBalanceDeltaMinor: "1"
-  }), /Both USD/);
+  }), /USD spent delta is required/);
+  const walletClient = fakeClient([{ rows: [], rowCount: 1 }]);
+  await wallet.applyBalanceDelta(walletClient, {
+    accountType: "wallet", userId: "u1", balanceDeltaMinor: "-100",
+    spentDeltaMinor: "100", usdBalanceDeltaMinor: "-78", usdSpentDeltaMinor: "78"
+  });
+  assert.deepEqual(walletClient.calls[0].params, ["-100", "100", "-78", "78", "u1"]);
 });
 
 test("missing balance row causes an error so caller can roll back", async () => {
