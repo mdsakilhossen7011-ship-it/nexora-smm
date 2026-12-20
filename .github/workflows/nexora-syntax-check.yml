@@ -1,5 +1,7 @@
 name: Validate NEXORA code
 on:
+  push:
+    branches: [mysql-migration]
   pull_request:
   workflow_dispatch:
 jobs:
