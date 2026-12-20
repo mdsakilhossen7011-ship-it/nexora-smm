@@ -1,0 +1,64 @@
+"use strict";
+
+// Transaction-scoped MySQL balance primitives. Call only inside an existing
+// InnoDB transaction; callers remain responsible for BEGIN/COMMIT/ROLLBACK.
+const ACCOUNT_TABLES = Object.freeze({
+  wallet: "wallet_accounts",
+  commission: "commission_accounts"
+});
+
+async function lockBalanceAccount(client, accountType, userId, includeUsd = false) {
+  const table = ACCOUNT_TABLES[accountType];
+  if (!table) throw new TypeError("Unsupported balance account type.");
+  const columns = includeUsd
+    ? "balance_minor,balance_usd_minor,total_spent_minor,total_spent_usd_minor"
+    : "balance_minor,total_spent_minor";
+  const result = await client.query(
+    `SELECT ${columns} FROM ${table} WHERE user_id=? LIMIT 1 FOR UPDATE`,
+    [userId]
+  );
+  return result.rows[0] || null;
+}
+
+async function readCurrencyStateForUpdate(client) {
+  const result = await client.query(
+    "SELECT migration_state,usd_to_bdt_rate FROM platform_currency_settings WHERE id=TRUE LIMIT 1 FOR SHARE"
+  );
+  if (!result.rowCount) throw new Error("Platform currency settings are missing.");
+  return result.rows[0];
+}
+
+async function applyBalanceDelta(client, {
+  accountType,
+  userId,
+  balanceDeltaMinor,
+  spentDeltaMinor = "0",
+  usdBalanceDeltaMinor = null,
+  usdSpentDeltaMinor = null
+}) {
+  const table = ACCOUNT_TABLES[accountType];
+  if (!table) throw new TypeError("Unsupported balance account type.");
+  const hasUsd = usdBalanceDeltaMinor !== null || usdSpentDeltaMinor !== null;
+  if (hasUsd && (usdBalanceDeltaMinor === null || usdSpentDeltaMinor === null)) {
+    throw new TypeError("Both USD balance and spent deltas are required together.");
+  }
+  const sql = hasUsd
+    ? `UPDATE ${table} SET balance_minor=balance_minor+?,total_spent_minor=total_spent_minor+?,balance_usd_minor=balance_usd_minor+?,total_spent_usd_minor=total_spent_usd_minor+?,updated_at=CURRENT_TIMESTAMP(3) WHERE user_id=? AND balance_usd_minor IS NOT NULL`
+    : `UPDATE ${table} SET balance_minor=balance_minor+?,total_spent_minor=total_spent_minor+?,updated_at=CURRENT_TIMESTAMP(3) WHERE user_id=?`;
+  const params = hasUsd
+    ? [String(balanceDeltaMinor), String(spentDeltaMinor), String(usdBalanceDeltaMinor), String(usdSpentDeltaMinor), userId]
+    : [String(balanceDeltaMinor), String(spentDeltaMinor), userId];
+  const result = await client.query(sql, params);
+  if (result.rowCount !== 1) {
+    throw new Error(hasUsd
+      ? "Balance account or USD shadow balance missing; transaction must roll back."
+      : "Balance account missing; transaction must roll back.");
+  }
+  return result.rowCount;
+}
+
+module.exports = {
+  lockBalanceAccount,
+  readCurrencyStateForUpdate,
+  applyBalanceDelta
+};
