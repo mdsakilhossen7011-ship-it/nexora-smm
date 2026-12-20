@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { normalizeMysqlResult, parseMysqlUrl, createMysqlAdapter } = require("../server/mysql-adapter");
+const { normalizeMysqlResult, parseMysqlUrl, executeMysql, createMysqlAdapter } = require("../server/mysql-adapter");
 
 test("normalizes SELECT rows to the pg-style rows and rowCount contract", () => {
   const rows = [{ id: "u1" }, { id: "u2" }];
@@ -68,4 +68,15 @@ test("connection wrapper forwards transaction lifecycle calls", async () => {
   client.release();
   await adapter.end();
   assert.deepEqual(calls, ["begin", "commit", "release", "end"]);
+});
+
+test("uses text protocol for parameter-free transaction and DDL statements", async () => {
+  const calls = [];
+  const connection = {
+    query: async (sql) => { calls.push(["query", sql]); return [{ affectedRows: 0 }, []]; },
+    execute: async (sql, params) => { calls.push(["execute", sql, params]); return [[{ id: 1 }], []]; }
+  };
+  await executeMysql(connection, "BEGIN");
+  await executeMysql(connection, "SELECT * FROM users WHERE id = ?", [7]);
+  assert.deepEqual(calls, [["query", "BEGIN"], ["execute", "SELECT * FROM users WHERE id = ?", [7]]]);
 });
