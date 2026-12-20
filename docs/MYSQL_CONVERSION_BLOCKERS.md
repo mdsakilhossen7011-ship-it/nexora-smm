@@ -61,3 +61,14 @@ The repository currently has only one test file, `test/currency.test.js`. It tes
 The MySQL schema draft also contains standalone `ALTER TABLE ... ADD COLUMN` statements without idempotent guards. It is intended for a clean draft database only and must not be rerun blindly. Before release, convert it into ordered versioned migrations with a schema-version table and validate a second run as a no-op.
 
 The startup chain's legacy-service archival update and Free Fire seed statements are application behavior, not merely schema setup. Their effects must be preserved intentionally during conversion; they must not be accidentally executed against production data as part of a test.
+
+
+## Isolated adapter groundwork (not active in the app)
+
+An isolated `server/mysql-adapter.js` module and `test/mysql-adapter.test.js` were added on this branch, and `mysql2` was added as a dependency. The adapter normalizes basic mysql2 SELECT/write results and exposes connection transaction primitives. It is not imported by `server/index.js`; the live application therefore continues to use `pg` and PostgreSQL.
+
+Important unresolved compatibility work:
+- PostgreSQL `RETURNING` must be rewritten route-by-route; the adapter does not emulate it.
+- SQL placeholders, JSONB operators/casts, ILIKE, interval syntax, upserts, UUID defaults, and PostgreSQL DDL remain unconverted.
+- Error-code mapping and exact transaction behavior still need route-level tests.
+- The new tests have been authored but have not been executed in a real MySQL environment in this workflow.
