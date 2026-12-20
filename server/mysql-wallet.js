@@ -1,5 +1,7 @@
 "use strict";
 
+const { randomUUID } = require("node:crypto");
+
 // Transaction-scoped MySQL balance primitives. Call only inside an existing
 // InnoDB transaction; callers remain responsible for BEGIN/COMMIT/ROLLBACK.
 const ACCOUNT_TABLES = Object.freeze({
@@ -76,8 +78,29 @@ async function applyBalanceDelta(client, {
   return result.rowCount;
 }
 
+async function insertWalletLedgerEntry(client, {
+  userId,
+  amountMinor,
+  entryType,
+  referenceId = null,
+  note = null,
+  createdBy = null,
+  amountUsdMinor = null,
+  currency = "BDT",
+  usdToBdtRateApplied = null
+}) {
+  const id = randomUUID();
+  await client.query(
+    "INSERT INTO wallet_ledger(id,user_id,amount_minor,entry_type,reference_id,note,created_by,amount_usd_minor,currency,usd_to_bdt_rate_applied) VALUES(?,?,?,?,?,?,?,?,?,?)",
+    [id, userId, String(amountMinor), entryType, referenceId, note, createdBy,
+      amountUsdMinor == null ? null : String(amountUsdMinor), currency, usdToBdtRateApplied]
+  );
+  return id;
+}
+
 module.exports = {
   lockBalanceAccount,
   readCurrencyStateForUpdate,
-  applyBalanceDelta
+  applyBalanceDelta,
+  insertWalletLedgerEntry
 };
