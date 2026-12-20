@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { normalizeMysqlResult, createMysqlAdapter } = require("../server/mysql-adapter");
+const { normalizeMysqlResult, parseMysqlUrl, createMysqlAdapter } = require("../server/mysql-adapter");
 
 test("normalizes SELECT rows to the pg-style rows and rowCount contract", () => {
   const rows = [{ id: "u1" }, { id: "u2" }];
@@ -22,7 +22,7 @@ test("normalizes write headers and preserves insertId as a separate field", () =
 test("keeps large numeric values as strings at the driver configuration boundary", () => {
   let options;
   const fakeMysql = { createPool(value) { options = value; return { execute: async () => [[{ id: "1" }], []], getConnection: async () => ({}), end: async () => {} }; } };
-  createMysqlAdapter(fakeMysql, { uri: "mysql://example", connectionLimit: 3 });
+  createMysqlAdapter(fakeMysql, { uri: "mysql://testuser:testpass@db.example:3307/nexora", connectionLimit: 3 });
   assert.equal(options.supportBigNumbers, true);
   assert.equal(options.bigNumberStrings, true);
   assert.equal(options.decimalNumbers, false);
@@ -31,4 +31,41 @@ test("keeps large numeric values as strings at the driver configuration boundary
 
 test("rejects unexpected driver result shapes rather than silently fabricating rows", () => {
   assert.throws(() => normalizeMysqlResult({ rows: [] }), /mysql2 result/);
+});
+
+ 
+test("parses encoded MySQL credentials and database name", () => {
+  assert.deepEqual(parseMysqlUrl("mysql://user%40mail:p%40ss@db.example:3307/nexora_db"), {
+    host: "db.example", port: 3307, user: "user@mail", password: "p@ss", database: "nexora_db"
+  });
+});
+
+test("rejects missing database names and URL query options", () => {
+  assert.throws(() => parseMysqlUrl("mysql://user:pass@db.example"), /database name/);
+  assert.throws(() => parseMysqlUrl("mysql://user:pass@db.example/nexora?ssl=true"), /query or fragment/);
+  assert.throws(() => parseMysqlUrl("postgres://user:pass@db.example/nexora"), /mysql/);
+});
+
+test("connection wrapper forwards transaction lifecycle calls", async () => {
+  const calls = [];
+  const fakeConnection = {
+    execute: async () => [[{ ok: 1 }], []],
+    beginTransaction: async () => calls.push("begin"),
+    commit: async () => calls.push("commit"),
+    rollback: async () => calls.push("rollback"),
+    release: () => calls.push("release")
+  };
+  const fakeMysql = { createPool: () => ({
+    execute: fakeConnection.execute,
+    getConnection: async () => fakeConnection,
+    end: async () => calls.push("end")
+  }) };
+  const adapter = createMysqlAdapter(fakeMysql, { uri: "mysql://user:pass@db.example/nexora" });
+  const client = await adapter.connect();
+  await client.begin();
+  assert.equal((await client.query("SELECT 1")).rows[0].ok, 1);
+  await client.commit();
+  client.release();
+  await adapter.end();
+  assert.deepEqual(calls, ["begin", "commit", "release", "end"]);
 });
