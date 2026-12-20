@@ -96,3 +96,12 @@ The adapter now validates the MySQL URL and uses the text protocol for parameter
 - `docs/MYSQL_SQL_INVENTORY.md` lists query-call lines flagged by a static scan for PostgreSQL-specific SQL patterns. It is a triage aid only; it is not a full SQL parser and does not mark any route as converted.
 - `docs/MYSQL_SCHEMA_COVERAGE.md` compares table names in the PostgreSQL base schema, MySQL draft, and literal runtime CREATE/ALTER statements. The draft includes the base-schema table names and the runtime table names found by this limited scan, but this is not proof of column-level or behavioral completeness.
 - The current MySQL draft must remain draft-only. Numbered migrations should not be generated until every runtime column, index, constraint, default, seed action, and query dependency has been checked.
+
+
+## CI verification — 2026-12-20
+
+The GitHub Actions workflow `Validate NEXORA code` completed successfully for the latest documentation commit `f448c2ecc6636ee339620241912b1930fc7d1da6` (run [50655395207](https://github.com/mdsakilhossen7011-ship-it/nexora-smm/actions/runs/50655395207)). This confirms the repository's configured syntax checks and Node test suite passed on that commit. It does **not** confirm MySQL server compatibility, full route behavior, or data migration correctness.
+
+## First low-risk route reviewed
+
+`GET /api/health` currently executes PostgreSQL-compatible `SELECT 1` and returns a connected status. This route is a candidate for an isolated MySQL smoke test after a real MySQL endpoint is available. It has not been switched to MySQL, because the production application pool remains PostgreSQL and no verified target MySQL connection is available.
