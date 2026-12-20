@@ -1,0 +1,60 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const mysql = require("mysql2/promise");
+
+const uri = process.env.MYSQL_TEST_URL;
+
+test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
+  skip: !uri ? "Set MYSQL_TEST_URL to a disposable MySQL 8 test database." : false,
+  timeout: 60000
+}, async () => {
+  const sql = await fs.readFile(path.join(__dirname, "../database/schema.mysql.draft.sql"), "utf8");
+  const statements = sql
+    .split(";")
+    .map(statement => statement.replace(/^\s*(?:--[^\n]*\n\s*)*/gm, "").trim())
+    .filter(Boolean);
+  assert.ok(statements.length >= 20, "Expected a substantial schema definition");
+
+  const connection = await mysql.createConnection(uri, {
+    allowPublicKeyRetrieval: true,
+    supportBigNumbers: true,
+    bigNumberStrings: true,
+    decimalNumbers: false
+  });
+  try {
+    const [versionRows] = await connection.query("SELECT VERSION() AS version");
+    assert.match(String(versionRows[0].version), /^8\./, "Integration target must be MySQL 8.x");
+
+    for (let index = 0; index < statements.length; index += 1) {
+      try {
+        await connection.query(statements[index]);
+      } catch (error) {
+        error.message = "MySQL schema statement " + (index + 1) + " failed: " + error.message
+          + "\nSQL: " + statements[index].slice(0, 1200);
+        throw error;
+      }
+    }
+
+    const expectedTables = [
+      "users", "sessions", "wallet_accounts", "commission_accounts",
+      "wallet_ledger", "services", "orders", "money_requests",
+      "support_tickets", "ticket_messages", "support_attachments",
+      "site_settings", "payment_settings", "notifications",
+      "ff_reseller_webhook_events", "real_ads_orders",
+      "platform_currency_settings", "currency_conversion_batches"
+    ];
+    const [rows] = await connection.execute(
+      "SELECT TABLE_NAME FROM information_schema.tables WHERE table_schema = DATABASE()"
+    );
+    const actual = new Set(rows.map(row => row.TABLE_NAME));
+    for (const table of expectedTables) {
+      assert.ok(actual.has(table), "Missing expected table: " + table);
+    }
+  } finally {
+    await connection.end();
+  }
+});
