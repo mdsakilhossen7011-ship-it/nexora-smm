@@ -58,3 +58,36 @@ test("login lookup and logout deletion use MySQL placeholders", async () => {
   assert.equal(await auth.deleteSession(client, "hash"), 1);
   assert.match(client.calls[1].sql, /^DELETE FROM sessions WHERE token_hash=\?/);
 });
+
+test("referral lookup is active-only and case insensitive", async () => {
+  const referrer = { id: "referrer-id" };
+  const client = fakeClient([{ rows: [referrer], rowCount: 1 }]);
+  assert.equal(await auth.findActiveReferrer(client, "nxABC"), referrer);
+  assert.match(client.calls[0].sql, /UPPER\(referral_code\)=UPPER\(\?\).*status='active'/);
+  assert.deepEqual(client.calls[0].params, ["nxABC"]);
+});
+
+test("financial account initialization preserves existing accounts with INSERT IGNORE", async () => {
+  const client = fakeClient([
+    { rows: [{ migration_state: "dual_write" }], rowCount: 1 },
+    { rows: [], rowCount: 0 },
+    { rows: [], rowCount: 0 }
+  ]);
+  await auth.initializeUserFinancialAccounts(client, "user-id");
+  assert.match(client.calls[0].sql, /FOR SHARE/);
+  assert.match(client.calls[1].sql, /^INSERT IGNORE INTO wallet_accounts/);
+  assert.match(client.calls[2].sql, /^INSERT IGNORE INTO commission_accounts/);
+  assert.deepEqual(client.calls[1].params, ["user-id", 0]);
+  assert.deepEqual(client.calls[2].params, ["user-id", 0]);
+});
+
+test("financial account initialization uses NULL USD balances before dual-write", async () => {
+  const client = fakeClient([
+    { rows: [{ migration_state: "prepared" }], rowCount: 1 },
+    { rows: [], rowCount: 1 },
+    { rows: [], rowCount: 1 }
+  ]);
+  await auth.initializeUserFinancialAccounts(client, "user-id");
+  assert.deepEqual(client.calls[1].params, ["user-id", null]);
+  assert.deepEqual(client.calls[2].params, ["user-id", null]);
+});
