@@ -19,7 +19,13 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
     .filter(Boolean);
   assert.ok(statements.length >= 20, "Expected a substantial schema definition");
 
-  const connection = await mysql.createConnection(uri, {
+  const parsed = new URL(uri);
+  const connection = await mysql.createConnection({
+    host: parsed.hostname,
+    port: Number(parsed.port || 3306),
+    user: decodeURIComponent(parsed.username),
+    password: decodeURIComponent(parsed.password),
+    database: decodeURIComponent(parsed.pathname.slice(1)),
     allowPublicKeyRetrieval: true,
     supportBigNumbers: true,
     bigNumberStrings: true,
