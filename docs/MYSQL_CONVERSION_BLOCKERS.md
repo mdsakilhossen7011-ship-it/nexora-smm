@@ -52,3 +52,12 @@ A `mysql2/promise` adapter must explicitly preserve or deliberately replace each
 - No MySQL database has been provisioned or tested from this workflow.
 - No PostgreSQL data has been exported or imported.
 - Do not deploy this branch or point users to it yet.
+
+
+## Test coverage and draft-schema caveats
+
+The repository currently has only one test file, `test/currency.test.js`. It tests integer currency arithmetic; it does not exercise a database adapter, SQL compatibility, transactions, user registration, wallet concurrency, supplier callbacks, or any MySQL server.
+
+The MySQL schema draft also contains standalone `ALTER TABLE ... ADD COLUMN` statements without idempotent guards. It is intended for a clean draft database only and must not be rerun blindly. Before release, convert it into ordered versioned migrations with a schema-version table and validate a second run as a no-op.
+
+The startup chain's legacy-service archival update and Free Fire seed statements are application behavior, not merely schema setup. Their effects must be preserved intentionally during conversion; they must not be accidentally executed against production data as part of a test.
