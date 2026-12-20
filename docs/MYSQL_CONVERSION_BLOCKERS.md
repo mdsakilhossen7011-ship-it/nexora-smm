@@ -105,3 +105,8 @@ The GitHub Actions workflow `Validate NEXORA code` completed successfully for th
 ## First low-risk route reviewed
 
 `GET /api/health` currently executes PostgreSQL-compatible `SELECT 1` and returns a connected status. This route is a candidate for an isolated MySQL smoke test after a real MySQL endpoint is available. It has not been switched to MySQL, because the production application pool remains PostgreSQL and no verified target MySQL connection is available.
+
+
+## Runtime schema gap audit
+
+A focused review of the startup DDL chain is documented in [MYSQL_RUNTIME_SCHEMA_GAPS.md](MYSQL_RUNTIME_SCHEMA_GAPS.md). It identifies missing runtime indexes, a partial unique deposit constraint that needs a MySQL-specific design, omitted referral-code backfill and seed/cleanup behavior, and non-rerunnable ALTER statements in the draft. These must be resolved before any schema is applied.
