@@ -20,14 +20,24 @@ async function insertMoneyRequest(client, {
     throw new TypeError("Unsupported money request type.");
   }
   const id = randomUUID();
-  await client.query(
-    "INSERT INTO money_requests(id,user_id,request_type,method,amount_minor,trx_id,account_number,crypto_amount,conversion_rate,amount_currency,credited_usd_minor,debited_usd_minor,usd_to_bdt_rate_applied) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-    [id, userId, requestType, method, String(amountMinor), trxId, accountNumber,
-      cryptoAmount, conversionRate, amountCurrency,
-      creditedUsdMinor == null ? null : String(creditedUsdMinor),
-      debitedUsdMinor == null ? null : String(debitedUsdMinor),
-      usdToBdtRateApplied]
-  );
+  try {
+    await client.query(
+      "INSERT INTO money_requests(id,user_id,request_type,method,amount_minor,trx_id,account_number,crypto_amount,conversion_rate,amount_currency,credited_usd_minor,debited_usd_minor,usd_to_bdt_rate_applied) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      [id, userId, requestType, method, String(amountMinor), trxId, accountNumber,
+        cryptoAmount, conversionRate, amountCurrency,
+        creditedUsdMinor == null ? null : String(creditedUsdMinor),
+        debitedUsdMinor == null ? null : String(debitedUsdMinor),
+        usdToBdtRateApplied]
+    );
+  } catch (error) {
+    if (error && error.code === "ER_DUP_ENTRY"
+        && String(error.message || "").includes("money_requests_deposit_trx_unique")) {
+      const duplicate = new Error("This deposit transaction ID has already been submitted.");
+      duplicate.code = "DUPLICATE_DEPOSIT_TRANSACTION";
+      throw duplicate;
+    }
+    throw error;
+  }
   const result = await client.query(
     "SELECT id,status,created_at,amount_minor,amount_currency,credited_usd_minor,debited_usd_minor,usd_to_bdt_rate_applied FROM money_requests WHERE id=? LIMIT 1",
     [id]
