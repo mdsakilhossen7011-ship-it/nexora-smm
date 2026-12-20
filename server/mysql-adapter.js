@@ -75,7 +75,7 @@ function parseMysqlUrl(uri) {
   };
 }
 
-function createMysqlAdapter(mysql, config)
+function createMysqlAdapter(mysql, config) {
   if (!mysql || typeof mysql.createPool !== "function") {
     throw new TypeError("A mysql2/promise-compatible driver is required.");
   }
