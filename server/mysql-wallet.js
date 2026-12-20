@@ -10,9 +10,11 @@ const ACCOUNT_TABLES = Object.freeze({
 async function lockBalanceAccount(client, accountType, userId, includeUsd = false) {
   const table = ACCOUNT_TABLES[accountType];
   if (!table) throw new TypeError("Unsupported balance account type.");
-  const columns = includeUsd
-    ? "balance_minor,balance_usd_minor,total_spent_minor,total_spent_usd_minor"
-    : "balance_minor,total_spent_minor";
+  const columns = accountType === "commission"
+    ? (includeUsd ? "balance_minor,balance_usd_minor" : "balance_minor")
+    : (includeUsd
+      ? "balance_minor,balance_usd_minor,total_spent_minor,total_spent_usd_minor"
+      : "balance_minor,total_spent_minor");
   const result = await client.query(
     `SELECT ${columns} FROM ${table} WHERE user_id=? LIMIT 1 FOR UPDATE`,
     [userId]
@@ -39,15 +41,32 @@ async function applyBalanceDelta(client, {
   const table = ACCOUNT_TABLES[accountType];
   if (!table) throw new TypeError("Unsupported balance account type.");
   const hasUsd = usdBalanceDeltaMinor !== null || usdSpentDeltaMinor !== null;
-  if (hasUsd && (usdBalanceDeltaMinor === null || usdSpentDeltaMinor === null)) {
-    throw new TypeError("Both USD balance and spent deltas are required together.");
+  if (hasUsd && usdBalanceDeltaMinor === null) {
+    throw new TypeError("USD balance delta is required.");
   }
-  const sql = hasUsd
-    ? `UPDATE ${table} SET balance_minor=balance_minor+?,total_spent_minor=total_spent_minor+?,balance_usd_minor=balance_usd_minor+?,total_spent_usd_minor=total_spent_usd_minor+?,updated_at=CURRENT_TIMESTAMP(3) WHERE user_id=? AND balance_usd_minor IS NOT NULL`
-    : `UPDATE ${table} SET balance_minor=balance_minor+?,total_spent_minor=total_spent_minor+?,updated_at=CURRENT_TIMESTAMP(3) WHERE user_id=?`;
-  const params = hasUsd
-    ? [String(balanceDeltaMinor), String(spentDeltaMinor), String(usdBalanceDeltaMinor), String(usdSpentDeltaMinor), userId]
-    : [String(balanceDeltaMinor), String(spentDeltaMinor), userId];
+  if (accountType === "commission" && (String(spentDeltaMinor) !== "0" || usdSpentDeltaMinor !== null)) {
+    throw new TypeError("Commission accounts do not track spent totals.");
+  }
+  if (accountType === "wallet" && hasUsd && usdSpentDeltaMinor === null) {
+    throw new TypeError("USD spent delta is required for wallet updates.");
+  }
+  let sql;
+  let params;
+  if (accountType === "commission") {
+    sql = hasUsd
+      ? `UPDATE ${table} SET balance_minor=balance_minor+?,balance_usd_minor=balance_usd_minor+?,updated_at=CURRENT_TIMESTAMP(3) WHERE user_id=? AND balance_usd_minor IS NOT NULL`
+      : `UPDATE ${table} SET balance_minor=balance_minor+?,updated_at=CURRENT_TIMESTAMP(3) WHERE user_id=?`;
+    params = hasUsd
+      ? [String(balanceDeltaMinor), String(usdBalanceDeltaMinor), userId]
+      : [String(balanceDeltaMinor), userId];
+  } else {
+    sql = hasUsd
+      ? `UPDATE ${table} SET balance_minor=balance_minor+?,total_spent_minor=total_spent_minor+?,balance_usd_minor=balance_usd_minor+?,total_spent_usd_minor=total_spent_usd_minor+?,updated_at=CURRENT_TIMESTAMP(3) WHERE user_id=? AND balance_usd_minor IS NOT NULL`
+      : `UPDATE ${table} SET balance_minor=balance_minor+?,total_spent_minor=total_spent_minor+?,updated_at=CURRENT_TIMESTAMP(3) WHERE user_id=?`;
+    params = hasUsd
+      ? [String(balanceDeltaMinor), String(spentDeltaMinor), String(usdBalanceDeltaMinor), String(usdSpentDeltaMinor), userId]
+      : [String(balanceDeltaMinor), String(spentDeltaMinor), userId];
+  }
   const result = await client.query(sql, params);
   if (result.rowCount !== 1) {
     throw new Error(hasUsd
