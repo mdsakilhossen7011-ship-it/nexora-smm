@@ -43,6 +43,10 @@ test("MySQL 8 money requests insert, lock, approve, and prevent a second review"
       method VARCHAR(20) NOT NULL,
       amount_minor BIGINT NOT NULL,
       trx_id VARCHAR(120),
+      deposit_trx_key VARCHAR(142) GENERATED ALWAYS AS (
+        CASE WHEN request_type = 'deposit' AND trx_id IS NOT NULL
+        THEN CONCAT(method, ':', LOWER(trx_id)) ELSE NULL END
+      ) STORED,
       account_number VARCHAR(120),
       crypto_amount DECIMAL(20,8),
       conversion_rate DECIMAL(12,4),
@@ -54,7 +58,8 @@ test("MySQL 8 money requests insert, lock, approve, and prevent a second review"
       amount_currency CHAR(3) NOT NULL DEFAULT 'BDT',
       credited_usd_minor BIGINT NULL,
       debited_usd_minor BIGINT NULL,
-      usd_to_bdt_rate_applied DECIMAL(12,4) NULL
+      usd_to_bdt_rate_applied DECIMAL(12,4) NULL,
+      UNIQUE KEY money_requests_deposit_trx_unique(deposit_trx_key)
     ) ENGINE=InnoDB`);
 
     await connection.beginTransaction();
@@ -71,6 +76,17 @@ test("MySQL 8 money requests insert, lock, approve, and prevent a second review"
     assert.equal(created.status, "pending");
     assert.equal(String(created.amount_minor), "128000");
     assert.equal(String(created.credited_usd_minor), "100000");
+    await assert.rejects(
+      money.insertMoneyRequest(client, {
+        userId: "user-integration-2",
+        requestType: "deposit",
+        method: "bkash",
+        amountMinor: "128000",
+        trxId: "mysql-it-001",
+        accountNumber: "01700000001"
+      }),
+      error => error && error.code === "ER_DUP_ENTRY"
+    );
 
     const locked = await money.lockPendingMoneyRequest(client, created.id);
     assert.equal(locked.id, created.id);
