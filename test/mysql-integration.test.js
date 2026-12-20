@@ -31,7 +31,7 @@ test("MySQL 8 integration: transactions, row locks, JSON, binary payloads and nu
     await connection.beginTransaction();
     await connection.execute("INSERT INTO " + tableSql + " (id, amount, payload) VALUES (?, ?, ?)", [2, "12", JSON.stringify({ ok: true })]);
     await connection.commit();
-    const [afterCommit] = await connection.execute("SELECT COUNT(*) AS total FROM ??", [table]);
+    const [afterCommit] = await connection.execute("SELECT COUNT(*) AS total FROM " + tableSql);
     assert.equal(Number(afterCommit[0].total), 1);
     await assert.rejects(
       connection.execute("INSERT INTO " + tableSql + " (id, amount, payload) VALUES (?, ?, ?)", [2, "12", "{}"]),
