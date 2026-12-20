@@ -49,6 +49,7 @@ test("rejects missing database names and URL query options", () => {
 test("connection wrapper forwards transaction lifecycle calls", async () => {
   const calls = [];
   const fakeConnection = {
+    query: async () => [[{ ok: 1 }], []],
     execute: async () => [[{ ok: 1 }], []],
     beginTransaction: async () => calls.push("begin"),
     commit: async () => calls.push("commit"),
@@ -56,6 +57,7 @@ test("connection wrapper forwards transaction lifecycle calls", async () => {
     release: () => calls.push("release")
   };
   const fakeMysql = { createPool: () => ({
+    query: fakeConnection.query,
     execute: fakeConnection.execute,
     getConnection: async () => fakeConnection,
     end: async () => calls.push("end")
