@@ -247,3 +247,147 @@ CREATE TABLE IF NOT EXISTS user_api_keys (
   INDEX user_api_keys_user_active_idx(user_id, created_at),
   CONSTRAINT user_api_keys_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- Additional tables discovered in server/index.js and the USD wallet migrations.
+CREATE TABLE IF NOT EXISTS site_settings (
+  id BOOLEAN PRIMARY KEY DEFAULT TRUE,
+  enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  message TEXT NOT NULL DEFAULT '',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by CHAR(36),
+  CONSTRAINT site_settings_id_chk CHECK(id=TRUE),
+  CONSTRAINT site_settings_user_fk FOREIGN KEY(updated_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS payment_settings (
+  method VARCHAR(12) PRIMARY KEY,
+  account_number VARCHAR(120) NOT NULL DEFAULT '',
+  account_type VARCHAR(12) NOT NULL DEFAULT 'personal',
+  active BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by CHAR(36),
+  CONSTRAINT payment_settings_method_chk CHECK(method IN ('bkash','nagad','rocket','upay')),
+  CONSTRAINT payment_settings_account_type_chk CHECK(account_type IN ('personal','merchant')),
+  CONSTRAINT payment_settings_user_fk FOREIGN KEY(updated_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id CHAR(36) PRIMARY KEY,
+  title VARCHAR(180) NOT NULL,
+  body TEXT NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_by CHAR(36) NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT notifications_creator_fk FOREIGN KEY(created_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ff_reseller_webhook_events (
+  id CHAR(36) PRIMARY KEY,
+  order_id CHAR(36) NOT NULL,
+  provider_order_id VARCHAR(120) NOT NULL,
+  status VARCHAR(40) NOT NULL,
+  payload JSON NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX ff_reseller_webhook_events_order_date_idx(order_id,created_at),
+  CONSTRAINT ff_reseller_webhook_events_order_fk FOREIGN KEY(order_id) REFERENCES orders(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS real_ads_orders (
+  id CHAR(36) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL,
+  video_url TEXT NOT NULL,
+  budget_bdt INT NOT NULL,
+  note VARCHAR(500) NOT NULL DEFAULT '',
+  status VARCHAR(16) NOT NULL DEFAULT 'pending',
+  admin_note VARCHAR(1000) NOT NULL DEFAULT '',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX real_ads_orders_user_date_idx(user_id,created_at),
+  INDEX real_ads_orders_status_date_idx(status,created_at),
+  CONSTRAINT real_ads_orders_user_fk FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT real_ads_budget_chk CHECK(budget_bdt BETWEEN 100 AND 100000),
+  CONSTRAINT real_ads_status_chk CHECK(status IN ('pending','reviewing','approved','rejected','completed','canceled'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS platform_currency_settings (
+  id BOOLEAN PRIMARY KEY DEFAULT TRUE,
+  wallet_currency CHAR(3) NOT NULL DEFAULT 'BDT',
+  target_currency CHAR(3) NOT NULL DEFAULT 'USD',
+  usd_to_bdt_rate DECIMAL(12,4) NOT NULL DEFAULT 128.0000,
+  migration_state VARCHAR(16) NOT NULL DEFAULT 'prepared',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by CHAR(36),
+  CONSTRAINT platform_currency_settings_id_chk CHECK(id=TRUE),
+  CONSTRAINT platform_currency_wallet_chk CHECK(wallet_currency IN ('BDT','USD')),
+  CONSTRAINT platform_currency_target_chk CHECK(target_currency='USD'),
+  CONSTRAINT platform_currency_rate_chk CHECK(usd_to_bdt_rate BETWEEN 1 AND 10000),
+  CONSTRAINT platform_currency_state_chk CHECK(migration_state IN ('prepared','dual_write','usd_live','rolled_back')),
+  CONSTRAINT platform_currency_user_fk FOREIGN KEY(updated_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS currency_conversion_batches (
+  id CHAR(36) PRIMARY KEY,
+  conversion_key VARCHAR(80) NOT NULL UNIQUE,
+  from_currency CHAR(3) NOT NULL,
+  to_currency CHAR(3) NOT NULL,
+  usd_to_bdt_rate DECIMAL(12,4) NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'prepared',
+  wallet_rows INT NOT NULL DEFAULT 0,
+  commission_rows INT NOT NULL DEFAULT 0,
+  service_rows INT NOT NULL DEFAULT 0,
+  order_rows INT NOT NULL DEFAULT 0,
+  ledger_rows INT NOT NULL DEFAULT 0,
+  money_request_rows INT NOT NULL DEFAULT 0,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  applied_at DATETIME(3),
+  created_by CHAR(36),
+  CONSTRAINT currency_batches_from_chk CHECK(from_currency='BDT'),
+  CONSTRAINT currency_batches_to_chk CHECK(to_currency='USD'),
+  CONSTRAINT currency_batches_rate_chk CHECK(usd_to_bdt_rate BETWEEN 1 AND 10000),
+  CONSTRAINT currency_batches_status_chk CHECK(status IN ('prepared','applied','rolled_back')),
+  CONSTRAINT currency_batches_creator_fk FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Fresh-database columns added by the PostgreSQL USD preparation migration.
+-- These definitions belong in the base MySQL schema, not as PostgreSQL ALTER statements.
+ALTER TABLE wallet_accounts
+  ADD COLUMN balance_usd_minor BIGINT NULL,
+  ADD COLUMN total_spent_usd_minor BIGINT NULL,
+  ADD COLUMN usd_conversion_batch CHAR(36) NULL;
+
+ALTER TABLE commission_accounts
+  ADD COLUMN balance_usd_minor BIGINT NULL,
+  ADD COLUMN usd_conversion_batch CHAR(36) NULL;
+
+ALTER TABLE wallet_ledger
+  ADD COLUMN amount_usd_minor BIGINT NULL,
+  ADD COLUMN currency CHAR(3) NOT NULL DEFAULT 'BDT',
+  ADD COLUMN usd_to_bdt_rate_applied DECIMAL(12,4) NULL,
+  ADD COLUMN usd_conversion_batch CHAR(36) NULL;
+
+ALTER TABLE services
+  ADD COLUMN price_usd_minor BIGINT NULL,
+  ADD COLUMN cost_usd_minor BIGINT NULL,
+  ADD COLUMN selling_currency CHAR(3) NOT NULL DEFAULT 'BDT',
+  ADD COLUMN supplier_cost_currency CHAR(3) NULL,
+  ADD COLUMN provider_type VARCHAR(80) NULL,
+  ADD COLUMN provider_refill BOOLEAN NULL,
+  ADD COLUMN provider_cancel BOOLEAN NULL,
+  ADD COLUMN provider_delivery_time VARCHAR(160) NULL;
+
+ALTER TABLE orders
+  ADD COLUMN charge_usd_minor BIGINT NULL,
+  ADD COLUMN charge_currency CHAR(3) NOT NULL DEFAULT 'BDT',
+  ADD COLUMN usd_to_bdt_rate_applied DECIMAL(12,4) NULL,
+  ADD COLUMN usd_conversion_batch CHAR(36) NULL,
+  ADD COLUMN provider_remains INT NULL;
+
+ALTER TABLE money_requests
+  ADD COLUMN amount_currency CHAR(3) NOT NULL DEFAULT 'BDT',
+  ADD COLUMN credited_usd_minor BIGINT NULL,
+  ADD COLUMN debited_usd_minor BIGINT NULL,
+  ADD COLUMN usd_to_bdt_rate_applied DECIMAL(12,4) NULL;
+
+-- END OF DRAFT. This file is not yet safe to apply: application SQL conversion,
+-- all table/column parity checks, runtime tests, and a full data migration remain.
