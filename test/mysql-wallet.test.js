@@ -27,7 +27,8 @@ test("wallet account lock uses MySQL placeholder and FOR UPDATE", async () => {
 test("commission account lock can include USD shadow balances", async () => {
   const client = fakeClient([{ rows: [], rowCount: 0 }]);
   assert.equal(await wallet.lockBalanceAccount(client, "commission", "u2", true), null);
-  assert.match(client.calls[0].sql, /balance_usd_minor,total_spent_minor,total_spent_usd_minor/);
+  assert.match(client.calls[0].sql, /balance_usd_minor/);
+  assert.doesNotMatch(client.calls[0].sql, /total_spent/);
   assert.match(client.calls[0].sql, /FROM commission_accounts/);
 });
 
@@ -66,7 +67,7 @@ test("dual-currency update requires both USD deltas and initialized shadow balan
   });
   assert.match(client.calls[0].sql, /balance_usd_minor=balance_usd_minor\+\?/);
   assert.match(client.calls[0].sql, /AND balance_usd_minor IS NOT NULL/);
-  assert.deepEqual(client.calls[0].params, ["-100", "100", "-78", "78", "u2"]);
+  assert.deepEqual(client.calls[0].params, ["-100", "-78", "u2"]);
   await assert.rejects(wallet.applyBalanceDelta(fakeClient([]), {
     accountType: "wallet", userId: "u1", balanceDeltaMinor: "1",
     usdBalanceDeltaMinor: "1"
