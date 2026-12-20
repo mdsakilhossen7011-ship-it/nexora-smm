@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS referral_settings (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT referral_settings_id_chk CHECK (id = TRUE),
   CONSTRAINT referral_settings_percent_chk CHECK (commission_percent >= 0 AND commission_percent <= 50)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS wallet_accounts (
   user_id CHAR(36) PRIMARY KEY,
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS wallet_accounts (
   CONSTRAINT wallet_accounts_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   CONSTRAINT wallet_balance_chk CHECK (balance_minor >= 0),
   CONSTRAINT wallet_spent_chk CHECK (total_spent_minor >= 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS commission_accounts (
   user_id CHAR(36) PRIMARY KEY,
@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS commission_accounts (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT commission_accounts_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   CONSTRAINT commission_balance_chk CHECK (balance_minor >= 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS wallet_ledger (
   id CHAR(36) PRIMARY KEY,
@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS wallet_ledger (
   CONSTRAINT wallet_ledger_creator_fk FOREIGN KEY (created_by) REFERENCES users(id),
   CONSTRAINT wallet_ledger_amount_chk CHECK (amount_minor <> 0),
   CONSTRAINT wallet_ledger_type_chk CHECK (entry_type IN ('deposit','order_charge','refund','admin_adjustment','commission','withdrawal'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS services (
   id CHAR(36) PRIMARY KEY,
@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS services (
   CONSTRAINT services_rate_chk CHECK (supplier_rate_usd_per_1000 >= 0),
   CONSTRAINT services_quantity_chk CHECK (min_quantity > 0 AND max_quantity >= min_quantity),
   CONSTRAINT services_category_chk CHECK (category IN ('facebook','tiktok','instagram','youtube','telegram','free_fire','pubg_mobile','mlbb'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS orders (
   id CHAR(36) PRIMARY KEY,
@@ -116,7 +116,7 @@ CREATE TABLE IF NOT EXISTS orders (
   CONSTRAINT orders_quantity_chk CHECK (quantity > 0),
   CONSTRAINT orders_charge_chk CHECK (charge_minor >= 0),
   CONSTRAINT orders_status_chk CHECK (status IN ('pending','processing','completed','canceled','refunded'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS money_requests (
   id CHAR(36) PRIMARY KEY,
@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS money_requests (
   CONSTRAINT money_requests_type_chk CHECK (request_type IN ('deposit','withdrawal')),
   CONSTRAINT money_requests_method_chk CHECK (method IN ('bkash','nagad','rocket','upay','usdt_bep20','binance_pay')),
   CONSTRAINT money_requests_status_chk CHECK (status IN ('pending','approved','rejected'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS support_tickets (
   id CHAR(36) PRIMARY KEY,
@@ -152,7 +152,7 @@ CREATE TABLE IF NOT EXISTS support_tickets (
   INDEX support_tickets_user_updated_idx(user_id, updated_at),
   CONSTRAINT support_tickets_user_fk FOREIGN KEY (user_id) REFERENCES users(id),
   CONSTRAINT support_tickets_status_chk CHECK (status IN ('open','in_progress','answered','resolved','closed'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS ticket_messages (
   id CHAR(36) PRIMARY KEY,
@@ -163,7 +163,7 @@ CREATE TABLE IF NOT EXISTS ticket_messages (
   INDEX ticket_messages_ticket_date_idx(ticket_id, created_at),
   CONSTRAINT ticket_messages_ticket_fk FOREIGN KEY (ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE,
   CONSTRAINT ticket_messages_sender_fk FOREIGN KEY (sender_id) REFERENCES users(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS support_attachments (
   id CHAR(36) PRIMARY KEY,
@@ -176,7 +176,7 @@ CREATE TABLE IF NOT EXISTS support_attachments (
   data LONGBLOB,
   mime_type VARCHAR(40),
   CONSTRAINT support_attachments_message_fk FOREIGN KEY (message_id) REFERENCES ticket_messages(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS announcements (
   id CHAR(36) PRIMARY KEY,
@@ -186,7 +186,7 @@ CREATE TABLE IF NOT EXISTS announcements (
   created_by CHAR(36) NOT NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT announcements_creator_fk FOREIGN KEY (created_by) REFERENCES users(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS audit_logs (
   id CHAR(36) PRIMARY KEY,
@@ -197,7 +197,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   details JSON NOT NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT audit_logs_actor_fk FOREIGN KEY (actor_id) REFERENCES users(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS currency_settings (
   id BOOLEAN PRIMARY KEY DEFAULT TRUE,
@@ -207,7 +207,7 @@ CREATE TABLE IF NOT EXISTS currency_settings (
   CONSTRAINT currency_settings_id_chk CHECK (id = TRUE),
   CONSTRAINT currency_settings_rate_chk CHECK (usd_to_bdt_rate >= 0),
   CONSTRAINT currency_settings_user_fk FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS crypto_payment_settings (
   id BOOLEAN PRIMARY KEY DEFAULT TRUE,
@@ -219,7 +219,7 @@ CREATE TABLE IF NOT EXISTS crypto_payment_settings (
   CONSTRAINT crypto_payment_settings_id_chk CHECK (id = TRUE),
   CONSTRAINT crypto_payment_settings_rate_chk CHECK (usdt_bdt_rate >= 0),
   CONSTRAINT crypto_payment_settings_user_fk FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS money_request_settings (
   id BOOLEAN PRIMARY KEY DEFAULT TRUE,
@@ -231,7 +231,7 @@ CREATE TABLE IF NOT EXISTS money_request_settings (
   CONSTRAINT money_request_settings_deposit_chk CHECK (minimum_deposit_bdt BETWEEN 1 AND 50000),
   CONSTRAINT money_request_settings_withdrawal_chk CHECK (minimum_withdrawal_bdt BETWEEN 1 AND 50000),
   CONSTRAINT money_request_settings_user_fk FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO money_request_settings(id) VALUES(TRUE)
 ON DUPLICATE KEY UPDATE id = VALUES(id);
@@ -246,7 +246,7 @@ CREATE TABLE IF NOT EXISTS user_api_keys (
   revoked_at DATETIME(3),
   INDEX user_api_keys_user_active_idx(user_id, created_at),
   CONSTRAINT user_api_keys_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
 -- Additional tables discovered in server/index.js and the USD wallet migrations.
@@ -258,7 +258,7 @@ CREATE TABLE IF NOT EXISTS site_settings (
   updated_by CHAR(36),
   CONSTRAINT site_settings_id_chk CHECK(id=TRUE),
   CONSTRAINT site_settings_user_fk FOREIGN KEY(updated_by) REFERENCES users(id) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS payment_settings (
   method VARCHAR(12) PRIMARY KEY,
@@ -270,7 +270,7 @@ CREATE TABLE IF NOT EXISTS payment_settings (
   CONSTRAINT payment_settings_method_chk CHECK(method IN ('bkash','nagad','rocket','upay')),
   CONSTRAINT payment_settings_account_type_chk CHECK(account_type IN ('personal','merchant')),
   CONSTRAINT payment_settings_user_fk FOREIGN KEY(updated_by) REFERENCES users(id) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS notifications (
   id CHAR(36) PRIMARY KEY,
@@ -280,7 +280,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_by CHAR(36) NOT NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT notifications_creator_fk FOREIGN KEY(created_by) REFERENCES users(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS ff_reseller_webhook_events (
   id CHAR(36) PRIMARY KEY,
@@ -291,7 +291,7 @@ CREATE TABLE IF NOT EXISTS ff_reseller_webhook_events (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   INDEX ff_reseller_webhook_events_order_date_idx(order_id,created_at),
   CONSTRAINT ff_reseller_webhook_events_order_fk FOREIGN KEY(order_id) REFERENCES orders(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS real_ads_orders (
   id CHAR(36) PRIMARY KEY,
@@ -308,7 +308,7 @@ CREATE TABLE IF NOT EXISTS real_ads_orders (
   CONSTRAINT real_ads_orders_user_fk FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
   CONSTRAINT real_ads_budget_chk CHECK(budget_bdt BETWEEN 100 AND 100000),
   CONSTRAINT real_ads_status_chk CHECK(status IN ('pending','reviewing','approved','rejected','completed','canceled'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS platform_currency_settings (
   id BOOLEAN PRIMARY KEY DEFAULT TRUE,
@@ -324,7 +324,7 @@ CREATE TABLE IF NOT EXISTS platform_currency_settings (
   CONSTRAINT platform_currency_rate_chk CHECK(usd_to_bdt_rate BETWEEN 1 AND 10000),
   CONSTRAINT platform_currency_state_chk CHECK(migration_state IN ('prepared','dual_write','usd_live','rolled_back')),
   CONSTRAINT platform_currency_user_fk FOREIGN KEY(updated_by) REFERENCES users(id) ON DELETE SET NULL
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS currency_conversion_batches (
   id CHAR(36) PRIMARY KEY,
@@ -347,7 +347,7 @@ CREATE TABLE IF NOT EXISTS currency_conversion_batches (
   CONSTRAINT currency_batches_rate_chk CHECK(usd_to_bdt_rate BETWEEN 1 AND 10000),
   CONSTRAINT currency_batches_status_chk CHECK(status IN ('prepared','applied','rolled_back')),
   CONSTRAINT currency_batches_creator_fk FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Fresh-database columns added by the PostgreSQL USD preparation migration.
 -- These definitions belong in the base MySQL schema, not as PostgreSQL ALTER statements.
