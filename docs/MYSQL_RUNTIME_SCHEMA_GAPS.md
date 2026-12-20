@@ -1,0 +1,37 @@
+# NEXORA MySQL runtime schema gaps — static audit
+
+Branch: mysql-migration
+
+This audit compares the startup DDL chain in server/index.js (around lines 1440–1500) with database/schema.mysql.draft.sql. It is a manual/static review, not a live MySQL validation.
+
+## Confirmed startup objects that need explicit MySQL migration handling
+
+| PostgreSQL startup behavior | MySQL draft status | Required treatment |
+|---|---|---|
+| users.referral_code backfill from UUID for existing users | Column exists; backfill absent | Add a one-time, resumable data migration; preserve existing referral codes |
+| Unique index on upper(referral_code) | Draft has a UNIQUE column under case-insensitive collation | Verify actual Jinix collation and duplicate data first; do not assume exact parity |
+| users_referred_by_idx | Not declared in the MySQL draft | Add a normal index |
+| ticket_messages_created_at_idx | Not declared in the MySQL draft | Add a normal index |
+| Partial unique index on money_requests(method, lower(trx_id)) for deposits with non-null trx_id | Not represented | Implement equivalent safe uniqueness strategy after checking duplicates; MySQL has no direct PostgreSQL partial-index equivalent |
+| Legacy SMMEXO/provider-service cleanup UPDATE | Not represented | Decide whether this historical data cleanup is still required; do not silently run it during import |
+| Free Fire package seed inserts | Not represented | Make a separate idempotent seed migration; verify existing services before adding anything |
+| Default singleton rows for crypto payment, money request, referral and currency settings | Some included, some missing | Add explicit idempotent seed steps for every required singleton; preserve existing values |
+
+## Important schema parity observations
+
+- MySQL draft support_attachments.data uses LONGBLOB, suitable for binary attachment payloads, but byte-for-byte round-trip testing is still required.
+- Runtime startup expands payment_settings.account_number to 120 characters. The draft already uses 120.
+- Runtime permits money-request methods bkash, nagad, rocket, upay, usdt_bep20, and binance_pay; the draft includes these values.
+- Runtime startup adds provider metadata columns to services and provider_remains / provider_error to orders; the draft includes them.
+- The draft contains standalone ALTER TABLE ... ADD COLUMN statements. They are not idempotent and will fail if run twice. Convert them into versioned migrations with schema-version tracking before any execution.
+- The MySQL draft has not been run against MySQL 8. No live schema compatibility claim is made.
+
+## Safe next steps
+
+1. Write numbered, rerunnable MySQL migrations with a schema-version table.
+2. Add missing indexes and carefully model the partial unique deposit constraint.
+3. Move all backfills and seed operations into separate reviewed migrations.
+4. Test migration twice on an empty disposable MySQL 8 database and once on a representative copy.
+5. Only then test app queries and import a verified Neon export.
+
+Safety: Do not apply this draft to the live Jinix database. Do not change Render, Neon, production data, or the main branch as part of this audit.
