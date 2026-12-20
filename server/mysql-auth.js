@@ -86,6 +86,8 @@ module.exports = {
   usernameExists,
   insertUserReturning,
   createSession,
+  findActiveReferrer,
+  initializeUserFinancialAccounts,
   findLoginUser,
   deleteSession
 };
