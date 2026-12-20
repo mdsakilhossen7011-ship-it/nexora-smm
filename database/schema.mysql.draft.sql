@@ -125,6 +125,13 @@ CREATE TABLE IF NOT EXISTS money_requests (
   method VARCHAR(20) NOT NULL,
   amount_minor BIGINT NOT NULL,
   trx_id VARCHAR(120),
+  deposit_trx_key VARCHAR(142) GENERATED ALWAYS AS (
+    CASE
+      WHEN request_type = 'deposit' AND trx_id IS NOT NULL
+      THEN CONCAT(method, ':', LOWER(trx_id))
+      ELSE NULL
+    END
+  ) STORED,
   account_number VARCHAR(120),
   crypto_amount DECIMAL(20,8),
   conversion_rate DECIMAL(12,4),
@@ -134,6 +141,7 @@ CREATE TABLE IF NOT EXISTS money_requests (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   reviewed_at DATETIME(3),
   INDEX money_requests_user_date_idx(user_id, created_at),
+  UNIQUE KEY money_requests_deposit_trx_unique(deposit_trx_key),
   CONSTRAINT money_requests_user_fk FOREIGN KEY (user_id) REFERENCES users(id),
   CONSTRAINT money_requests_reviewer_fk FOREIGN KEY (reviewed_by) REFERENCES users(id),
   CONSTRAINT money_requests_amount_chk CHECK (amount_minor > 0),
