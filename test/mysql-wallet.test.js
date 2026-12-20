@@ -62,8 +62,8 @@ test("dual-currency update requires both USD deltas and initialized shadow balan
   const client = fakeClient([{ rows: [], rowCount: 1 }]);
   await wallet.applyBalanceDelta(client, {
     accountType: "commission", userId: "u2",
-    balanceDeltaMinor: "-100", spentDeltaMinor: "100",
-    usdBalanceDeltaMinor: "-78", usdSpentDeltaMinor: "78"
+    balanceDeltaMinor: "-100",
+    usdBalanceDeltaMinor: "-78"
   });
   assert.match(client.calls[0].sql, /balance_usd_minor=balance_usd_minor\+\?/);
   assert.match(client.calls[0].sql, /AND balance_usd_minor IS NOT NULL/);
