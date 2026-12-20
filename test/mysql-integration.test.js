@@ -10,7 +10,7 @@ test("MySQL 8 integration: transactions, row locks, JSON, binary payloads and nu
   skip: !uri ? "Set MYSQL_TEST_URL to a disposable MySQL 8 test database." : false,
   timeout: 30000
 }, async () => {
-  const connection = await mysql.createConnection(uri);
+  const connection = await mysql.createConnection(uri, { supportBigNumbers: true, bigNumberStrings: true, decimalNumbers: false });
   const table = "nexora_mysql_probe_" + process.pid;\n  const tableSql = "`" + table + "`";
   try {
     const [versionRows] = await connection.query("SELECT VERSION() AS version");
