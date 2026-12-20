@@ -48,7 +48,7 @@ A `mysql2/promise` adapter must explicitly preserve or deliberately replace each
 
 - The `mysql-migration` branch is isolated from `main`.
 - `database/schema.mysql.draft.sql` is a draft, not a verified migration.
-- No MySQL runtime adapter or converted application queries have been implemented.
+- An isolated MySQL adapter exists at `server/mysql-adapter.js`, but it is not wired into the application and no application query has been converted.
 - No MySQL database has been provisioned or tested from this workflow.
 - No PostgreSQL data has been exported or imported.
 - Do not deploy this branch or point users to it yet.
@@ -71,7 +71,7 @@ Important unresolved compatibility work:
 - PostgreSQL `RETURNING` must be rewritten route-by-route; the adapter does not emulate it.
 - SQL placeholders, JSONB operators/casts, ILIKE, interval syntax, upserts, UUID defaults, and PostgreSQL DDL remain unconverted.
 - Error-code mapping and exact transaction behavior still need route-level tests.
-- The new tests have been authored but have not been executed in a real MySQL environment in this workflow.
+- The new adapter tests have been authored, but no passing CI run or real-MySQL integration run has been verified in this workflow. Mock tests alone cannot prove MySQL compatibility.
 
 
 ## Latest static SQL inventory (migration branch)
