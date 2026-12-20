@@ -11,7 +11,8 @@ test("MySQL 8 integration: transactions, row locks, JSON, binary payloads and nu
   timeout: 30000
 }, async () => {
   const connection = await mysql.createConnection(uri, { supportBigNumbers: true, bigNumberStrings: true, decimalNumbers: false });
-  const table = "nexora_mysql_probe_" + process.pid;\n  const tableSql = "`" + table + "`";
+  const table = "nexora_mysql_probe_" + process.pid;
+  const tableSql = "`" + table + "`";
   try {
     const [versionRows] = await connection.query("SELECT VERSION() AS version");
     assert.match(String(versionRows[0].version), /^8\./, "Integration target must be MySQL 8.x");
