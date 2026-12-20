@@ -13,9 +13,11 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
   timeout: 60000
 }, async () => {
   const sql = await fs.readFile(path.join(__dirname, "../database/schema.mysql.draft.sql"), "utf8");
+  // Remove full-line SQL comments before splitting: comment text may contain semicolons.
   const statements = sql
+    .replace(/^\s*--.*$/gm, "")
     .split(";")
-    .map(statement => statement.replace(/^\s*(?:--[^\n]*\n\s*)*/gm, "").trim())
+    .map(statement => statement.trim())
     .filter(Boolean);
   assert.ok(statements.length >= 20, "Expected a substantial schema definition");
 
