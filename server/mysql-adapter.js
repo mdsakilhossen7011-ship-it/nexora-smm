@@ -64,7 +64,7 @@ function createMysqlAdapter(mysql, config) {
     port: Number(parsed.port || 3306),
     user: decodeURIComponent(parsed.username),
     password: decodeURIComponent(parsed.password),
-    database: decodeURIComponent(parsed.pathname.replace(/^\\//, "")),
+    database: decodeURIComponent((parsed.pathname.startsWith("/") ? parsed.pathname.slice(1) : parsed.pathname)),
     waitForConnections: true,
     connectionLimit: Number(config.connectionLimit || 5),
     queueLimit: 0,
