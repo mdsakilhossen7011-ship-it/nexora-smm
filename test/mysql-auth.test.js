@@ -1,0 +1,60 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const auth = require("../server/mysql-auth");
+
+function fakeClient(responses = []) {
+  const calls = [];
+  return {
+    calls,
+    async query(sql, params = []) {
+      calls.push({ sql, params });
+      const next = responses.shift();
+      return next || { rows: [], rowCount: 0 };
+    }
+  };
+}
+
+test("Google user lookup uses MySQL placeholders and keeps row lock", async () => {
+  const user = { id: "u1", email: "a@example.com" };
+  const client = fakeClient([{ rows: [user], rowCount: 1 }]);
+  assert.equal(await auth.findGoogleUserForUpdate(client, "a@example.com"), user);
+  assert.match(client.calls[0].sql, /LOWER\(email\)=LOWER\(\?\).*FOR UPDATE/);
+  assert.deepEqual(client.calls[0].params, ["a@example.com"]);
+});
+
+test("username collision lookup is case insensitive", async () => {
+  const client = fakeClient([{ rows: [{ found: 1 }], rowCount: 1 }]);
+  assert.equal(await auth.usernameExists(client, "SomeUser"), true);
+  assert.match(client.calls[0].sql, /LOWER\(username\)=LOWER\(\?\)/);
+});
+
+test("user insert uses an application UUID then reads the inserted row", async () => {
+  const user = { fullName: "Example User", username: "example_1", email: "a@example.com", passwordHash: "hash", referralCode: "NX12345" };
+  const row = { id: "generated", full_name: "Example User" };
+  const client = fakeClient([{ rows: [], rowCount: 1 }, { rows: [row], rowCount: 1 }]);
+  assert.equal(await auth.insertUserReturning(client, user), row);
+  assert.match(client.calls[0].sql, /^INSERT INTO users\(id,/);
+  assert.match(client.calls[0].sql, /VALUES\(\?,\?,\?,\?,\?,\?,\?,\?\)/);
+  assert.equal(client.calls[0].params[1], user.fullName);
+  assert.match(client.calls[1].sql, /SELECT .* FROM users WHERE id=\?/);
+  assert.equal(client.calls[1].params[0], client.calls[0].params[0]);
+});
+
+test("session creation stores explicit UUID and seven-day expiry", async () => {
+  const client = fakeClient([{ rows: [], rowCount: 1 }]);
+  const now = new Date("2026-12-20T12:00:00.000Z");
+  const result = await auth.createSession(client, "user-1", "token-hash", now);
+  assert.equal(result.expires_at.toISOString(), "2026-12-27T12:00:00.000Z");
+  assert.match(client.calls[0].sql, /^INSERT INTO sessions\(id,user_id,token_hash,expires_at\)/);
+  assert.equal(client.calls[0].params[1], "user-1");
+});
+
+test("login lookup and logout deletion use MySQL placeholders", async () => {
+  const user = { id: "u1", status: "active" };
+  const client = fakeClient([{ rows: [user], rowCount: 1 }, { rows: [], rowCount: 1 }]);
+  assert.equal(await auth.findLoginUser(client, "member"), user);
+  assert.deepEqual(client.calls[0].params, ["member", "member"]);
+  assert.equal(await auth.deleteSession(client, "hash"), 1);
+  assert.match(client.calls[1].sql, /^DELETE FROM sessions WHERE token_hash=\?/);
+});
