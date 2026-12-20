@@ -62,6 +62,17 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
     for (const table of expectedTables) {
       assert.ok(actual.has(table), "Missing expected table: " + table);
     }
+
+    const [generatedColumns] = await connection.execute(
+      "SELECT COLUMN_NAME, EXTRA FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'money_requests' AND column_name = 'deposit_trx_key'"
+    );
+    assert.equal(generatedColumns.length, 1, "Deposit transaction deduplication column must exist");
+    assert.match(generatedColumns[0].EXTRA, /STORED GENERATED/i);
+
+    const [uniqueIndexes] = await connection.execute(
+      "SELECT INDEX_NAME FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'money_requests' AND index_name = 'money_requests_deposit_trx_unique' AND non_unique = 0"
+    );
+    assert.equal(uniqueIndexes.length, 1, "Deposit transaction deduplication unique index must exist");
   } finally {
     await connection.end();
   }
