@@ -32,10 +32,16 @@ function normalizeMysqlResult(driverResult) {
   };
 }
 
+function executeMysql(connection, sql, params = []) {
+  // Use the text protocol for parameter-free statements (DDL and transaction
+  // commands); MySQL does not support every command through prepared statements.
+  return params.length ? connection.execute(sql, params) : connection.query(sql);
+}
+
 function wrapConnection(connection) {
   return {
     async query(sql, params = []) {
-      const result = await connection.execute(sql, params);
+      const result = await executeMysql(connection, sql, params);
       return normalizeMysqlResult(result);
     },
     release() {
@@ -95,7 +101,7 @@ function createMysqlAdapter(mysql, config) {
   });
   return {
     async query(sql, params = []) {
-      const result = await driverPool.execute(sql, params);
+      const result = await executeMysql(driverPool, sql, params);
       return normalizeMysqlResult(result);
     },
     async connect() {
@@ -109,4 +115,4 @@ function createMysqlAdapter(mysql, config) {
   };
 }
 
-module.exports = { normalizeMysqlResult, parseMysqlUrl, createMysqlAdapter };
+module.exports = { normalizeMysqlResult, parseMysqlUrl, executeMysql, createMysqlAdapter };
