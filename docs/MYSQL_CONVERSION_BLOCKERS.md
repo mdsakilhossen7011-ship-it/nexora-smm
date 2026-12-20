@@ -72,3 +72,20 @@ Important unresolved compatibility work:
 - SQL placeholders, JSONB operators/casts, ILIKE, interval syntax, upserts, UUID defaults, and PostgreSQL DDL remain unconverted.
 - Error-code mapping and exact transaction behavior still need route-level tests.
 - The new tests have been authored but have not been executed in a real MySQL environment in this workflow.
+
+
+## Latest static SQL inventory (migration branch)
+
+A source scan of `server/index.js` found approximately 407 literal `pool.query` / `client.query` call sites. The scan identified:
+- 36 SQL strings containing `RETURNING`.
+- 14 strings containing `FOR UPDATE`.
+- 13 strings containing `ON CONFLICT`.
+- 63 strings containing PostgreSQL-style casts.
+- 5 strings containing `ILIKE`.
+- 6 strings containing PostgreSQL interval syntax.
+
+These are static source-scan counts, not a complete SQL parser or proof that each call site is unique at runtime. They show why a global placeholder replacement is unsafe. Conversion must preserve row-locking, transaction boundaries, returned row values, and duplicate handling route by route.
+
+## Adapter follow-up
+
+The adapter now validates the MySQL URL and uses the text protocol for parameter-free statements such as transaction commands and DDL, while using prepared execution when parameters are supplied. Eight focused adapter tests are present. GitHub Actions is configured to run `npm test` on pushes to `mysql-migration`, but no workflow run is currently visible, so these tests are not yet verified as passing.
