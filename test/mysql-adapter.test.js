@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { normalizeMysqlResult, parseMysqlUrl, executeMysql, createMysqlAdapter } = require("../server/mysql-adapter");
+const { normalizeMysqlResult, normalizeMysqlError, parseMysqlUrl, executeMysql, createMysqlAdapter } = require("../server/mysql-adapter");
 
 test("normalizes SELECT rows to the pg-style rows and rowCount contract", () => {
   const rows = [{ id: "u1" }, { id: "u2" }];
@@ -81,4 +81,44 @@ test("uses text protocol for parameter-free transaction and DDL statements", asy
   await executeMysql(connection, "BEGIN");
   await executeMysql(connection, "SELECT * FROM users WHERE id = ?", [7]);
   assert.deepEqual(calls, [["query", "BEGIN"], ["execute", "SELECT * FROM users WHERE id = ?", [7]]]);
+});
+
+
+test("maps duplicate-key errors to the code checked by existing signup handlers", () => {
+  const error = Object.assign(new Error("duplicate"), { code: "ER_DUP_ENTRY", errno: 1062 });
+  assert.equal(normalizeMysqlError(error), error);
+  assert.equal(error.code, "23505");
+  assert.equal(error.pgCode, "ER_DUP_ENTRY");
+  assert.equal(error.errno, 1062);
+});
+
+test("maps foreign-key and transaction lock errors without losing native codes", () => {
+  const fk = Object.assign(new Error("foreign key"), { code: "ER_NO_REFERENCED_ROW_2" });
+  const deadlock = Object.assign(new Error("deadlock"), { code: "ER_LOCK_DEADLOCK" });
+  const timeout = Object.assign(new Error("timeout"), { code: "ER_LOCK_WAIT_TIMEOUT" });
+  assert.equal(normalizeMysqlError(fk).code, "23503");
+  assert.equal(fk.pgCode, "ER_NO_REFERENCED_ROW_2");
+  assert.equal(normalizeMysqlError(deadlock).code, "40P01");
+  assert.equal(normalizeMysqlError(timeout).code, "55P03");
+});
+
+test("normalizes errors from adapter query calls", async () => {
+  const duplicate = Object.assign(new Error("duplicate"), { code: "ER_DUP_ENTRY" });
+  const fakeMysql = { createPool: () => ({
+    query: async () => { throw duplicate; },
+    execute: async () => { throw duplicate; },
+    getConnection: async () => ({
+      query: async () => { throw duplicate; },
+      execute: async () => { throw duplicate; },
+      beginTransaction: async () => {},
+      commit: async () => {},
+      rollback: async () => {},
+      release: () => {}
+    }),
+    end: async () => {}
+  }) };
+  const adapter = createMysqlAdapter(fakeMysql, { uri: "mysql://user:pass@db.example/nexora" });
+  await assert.rejects(adapter.query("INSERT INTO users(id) VALUES(?)", ["x"]), { code: "23505" });
+  const client = await adapter.connect();
+  await assert.rejects(client.query("INSERT INTO users(id) VALUES(?)", ["x"]), { code: "23505" });
 });
