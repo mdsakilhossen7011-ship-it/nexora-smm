@@ -30,7 +30,8 @@ async function insertMoneyRequest(client, {
         usdToBdtRateApplied]
     );
   } catch (error) {
-    if (error && error.code === "ER_DUP_ENTRY"
+    if (error
+        && (error.code === "ER_DUP_ENTRY" || error.pgCode === "ER_DUP_ENTRY")
         && String(error.message || "").includes("money_requests_deposit_trx_unique")) {
       const duplicate = new Error("This deposit transaction ID has already been submitted.");
       duplicate.code = "DUPLICATE_DEPOSIT_TRANSACTION";
