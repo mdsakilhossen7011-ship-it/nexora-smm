@@ -7,6 +7,23 @@ on:
 jobs:
   syntax:
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: nexora_test_root
+          MYSQL_DATABASE: nexora_test
+          MYSQL_USER: nexora_test
+          MYSQL_PASSWORD: nexora_test_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pnexora_test_root"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      MYSQL_TEST_URL: mysql://nexora_test:nexora_test_password@127.0.0.1:3306/nexora_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,5 +35,5 @@ jobs:
           node --check server/index.js
           node --check server/smmcoder.js
           node --check admin.js
-      - name: Run automated tests
+      - name: Run automated tests, including MySQL 8 integration
         run: npm test
