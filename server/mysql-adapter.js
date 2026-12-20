@@ -57,8 +57,14 @@ function createMysqlAdapter(mysql, config) {
   if (!mysql || typeof mysql.createPool !== "function") {
     throw new TypeError("A mysql2/promise-compatible driver is required.");
   }
+  if (!config || !config.uri) throw new Error("MYSQL_DATABASE_URL is required for the isolated MySQL adapter.");
+  const parsed = new URL(config.uri);
   const driverPool = mysql.createPool({
-    uri: config.uri,
+    host: parsed.hostname,
+    port: Number(parsed.port || 3306),
+    user: decodeURIComponent(parsed.username),
+    password: decodeURIComponent(parsed.password),
+    database: decodeURIComponent(parsed.pathname.replace(/^\\//, "")),
     waitForConnections: true,
     connectionLimit: Number(config.connectionLimit || 5),
     queueLimit: 0,
