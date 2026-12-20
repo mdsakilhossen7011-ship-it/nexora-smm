@@ -1,0 +1,54 @@
+# NEXORA MySQL conversion — verified blockers
+
+Status: research only. No runtime code, production branch, Render service, or live database was changed.
+
+## Additional runtime initialization findings
+
+The application performs schema changes during startup in `server/index.js` (the startup chain near the end of the file). A MySQL release must replace this PostgreSQL-specific startup chain with versioned, ordered MySQL migrations before the app can start safely.
+
+The startup chain includes, among other things:
+- PostgreSQL `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, `DROP CONSTRAINT IF EXISTS`, and `ALTER COLUMN ... TYPE` syntax.
+- `ON CONFLICT ... DO NOTHING` seed operations.
+- UUID defaults using `gen_random_uuid()`.
+- JSONB columns/defaults and `BYTEA` attachment data.
+- PostgreSQL regular-expression operator `~` and partial indexes with `WHERE`.
+- `VALUES` table expressions used to seed Free Fire packages.
+
+These are not safely portable by changing only parameter placeholders.
+
+## USD shadow conversion is a separate PostgreSQL-only migration
+
+The files `database/migrations/20261206_usd_wallet_preparation.sql` and `database/migrations/20261206_usd_wallet_shadow_conversion.sql` are PostgreSQL scripts. The second file creates PL/pgSQL functions, uses `pg_advisory_xact_lock`, `LOCK TABLE`, `GET DIAGNOSTICS ... ROW_COUNT`, `JSONB`, `RETURNING`, and PostgreSQL-specific casts and exception handling.
+
+Do not execute either file on MySQL. The shadow-conversion procedure must be separately designed and tested for MySQL transactions and locking. This work must not change the live BDT wallet, exchange rate, historical ledger, supplier pricing, or existing order amounts as a side effect.
+
+## Application result-contract requirements
+
+The current app expects the `pg` result contract:
+- SELECT results in `result.rows`.
+- row counts in `result.rowCount`.
+- insert/update values returned by SQL `RETURNING`.
+- pooled clients with `connect()`, transaction statements, and `release()`.
+
+A `mysql2/promise` adapter must explicitly preserve or deliberately replace each of these contracts. MySQL insert IDs, affected-row counts, duplicate-key errors, and SELECT result arrays differ. Every route using transactions or `RETURNING` needs coverage.
+
+## Minimum verification gate before any production cutover
+
+1. Complete a table/column inventory from every startup migration and every SQL statement.
+2. Implement the MySQL pool/transaction adapter and convert SQL in small reviewed groups.
+3. Add automated tests for SELECT shape, insert IDs, update counts, duplicate errors, rollback, and concurrent wallet/order operations.
+4. Run the complete application test suite and all syntax checks.
+5. Test against an actual MySQL 8 server, not only mocked queries.
+6. Obtain a fresh, readable PostgreSQL export. The previous Neon access attempt returned quota-exceeded/HTTP 402, so no NEXORA data export has been verified.
+7. Import into MySQL and compare per-table row counts, user IDs, wallet totals, commission totals, pending requests, order statuses, and support attachment byte lengths.
+8. Smoke-test registration, login/session persistence, Google OAuth callback, deposits, withdrawals, orders, supplier API calls/callbacks, admin pages, referrals, and support attachments.
+9. Only after all checks pass, schedule a cutover while keeping the existing Render/PostgreSQL system available for rollback.
+
+## Current state
+
+- The `mysql-migration` branch is isolated from `main`.
+- `database/schema.mysql.draft.sql` is a draft, not a verified migration.
+- No MySQL runtime adapter or converted application queries have been implemented.
+- No MySQL database has been provisioned or tested from this workflow.
+- No PostgreSQL data has been exported or imported.
+- Do not deploy this branch or point users to it yet.
