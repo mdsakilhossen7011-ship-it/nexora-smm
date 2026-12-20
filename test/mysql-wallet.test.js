@@ -86,3 +86,19 @@ test("USD shadow balance missing causes an error so caller can roll back", async
     usdBalanceDeltaMinor: "1", usdSpentDeltaMinor: "0"
   }), /USD shadow balance missing/);
 });
+
+test("wallet ledger insert uses an app UUID and MySQL placeholders", async () => {
+  const client = fakeClient([{ rows: [], rowCount: 1 }]);
+  const id = await wallet.insertWalletLedgerEntry(client, {
+    userId: "u1", amountMinor: "-1250", entryType: "order_charge",
+    referenceId: "order-1", note: "Order charge", createdBy: null,
+    amountUsdMinor: "-977", currency: "USD", usdToBdtRateApplied: "128.0000"
+  });
+  assert.match(id, /^[0-9a-f-]{36}$/i);
+  assert.match(client.calls[0].sql, /^INSERT INTO wallet_ledger\(id,user_id,amount_minor/);
+  assert.equal((client.calls[0].sql.match(/\?/g) || []).length, 10);
+  assert.deepEqual(client.calls[0].params.slice(1), [
+    "u1", "-1250", "order_charge", "order-1", "Order charge", null,
+    "-977", "USD", "128.0000"
+  ]);
+});
