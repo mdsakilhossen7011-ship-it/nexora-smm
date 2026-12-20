@@ -85,7 +85,7 @@ test("MySQL 8 money requests insert, lock, approve, and prevent a second review"
         trxId: "mysql-it-001",
         accountNumber: "01700000001"
       }),
-      error => error && error.code === "ER_DUP_ENTRY"
+      error => error && error.code === "DUPLICATE_DEPOSIT_TRANSACTION"
     );
 
     const locked = await money.lockPendingMoneyRequest(client, created.id);
