@@ -38,11 +38,36 @@ function executeMysql(connection, sql, params = []) {
   return params.length ? connection.execute(sql, params) : connection.query(sql);
 }
 
+function normalizeMysqlError(error) {
+  if (!error || typeof error !== "object") return error;
+  // Preserve the native driver code while exposing the PostgreSQL-compatible
+  // codes currently checked by a small number of application handlers.
+  const mapped = {
+    ER_DUP_ENTRY: "23505",
+    ER_NO_REFERENCED_ROW_2: "23503",
+    ER_ROW_IS_REFERENCED_2: "23503",
+    ER_LOCK_DEADLOCK: "40P01",
+    ER_LOCK_WAIT_TIMEOUT: "55P03"
+  };
+  if (mapped[error.code] && !error.pgCode) {
+    error.pgCode = error.code;
+    error.code = mapped[error.code];
+  }
+  return error;
+}
+
+async function queryNormalized(connection, sql, params = []) {
+  try {
+    return normalizeMysqlResult(await executeMysql(connection, sql, params));
+  } catch (error) {
+    throw normalizeMysqlError(error);
+  }
+}
+
 function wrapConnection(connection) {
   return {
     async query(sql, params = []) {
-      const result = await executeMysql(connection, sql, params);
-      return normalizeMysqlResult(result);
+      return queryNormalized(connection, sql, params);
     },
     release() {
       connection.release();
@@ -101,8 +126,7 @@ function createMysqlAdapter(mysql, config) {
   });
   return {
     async query(sql, params = []) {
-      const result = await executeMysql(driverPool, sql, params);
-      return normalizeMysqlResult(result);
+      return queryNormalized(driverPool, sql, params);
     },
     async connect() {
       return wrapConnection(await driverPool.getConnection());
@@ -115,4 +139,4 @@ function createMysqlAdapter(mysql, config) {
   };
 }
 
-module.exports = { normalizeMysqlResult, parseMysqlUrl, executeMysql, createMysqlAdapter };
+module.exports = { normalizeMysqlResult, normalizeMysqlError, parseMysqlUrl, executeMysql, createMysqlAdapter };
