@@ -72,7 +72,8 @@ function createMysqlAdapter(mysql, config) {
     decimalNumbers: false,
     supportBigNumbers: true,
     bigNumberStrings: true,
-    dateStrings: true
+    dateStrings: true,
+    flags: ["FOUND_ROWS"]
   });
   return {
     async query(sql, params = []) {
