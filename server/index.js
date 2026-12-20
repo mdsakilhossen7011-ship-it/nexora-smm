@@ -15,7 +15,14 @@ const smmCoderSelectBalanced = require("./smmcoder").selectBalancedServices;
 const { bdtMinorToUsdMinor, usdMinorToBdtMinor, proportionalRefundMinor } = require("./currency");
 
 const app = express();
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: true } : false });
+const databaseSsl = process.env.DATABASE_SSL === "false"
+  ? false
+  : process.env.DATABASE_SSL === "true"
+    ? { rejectUnauthorized: false }
+    : process.env.NODE_ENV === "production"
+      ? { rejectUnauthorized: true }
+      : false;
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: databaseSsl });
 const production = process.env.NODE_ENV === "production";
 if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
   throw new Error("SESSION_SECRET must be configured with at least 32 characters.");
