@@ -1,0 +1,110 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mysql = require("mysql2/promise");
+const { normalizeMysqlResult } = require("../server/mysql-adapter");
+const money = require("../server/mysql-money-requests");
+
+const uri = process.env.MYSQL_TEST_URL;
+
+async function makeClient(connection) {
+  return {
+    async query(sql, params = []) {
+      const result = params.length
+        ? await connection.execute(sql, params)
+        : await connection.query(sql);
+      return normalizeMysqlResult(result);
+    }
+  };
+}
+
+test("MySQL 8 money requests insert, lock, approve, and prevent a second review", {
+  skip: !uri ? "Set MYSQL_TEST_URL to a disposable MySQL 8 test database." : false,
+  timeout: 30000
+}, async () => {
+  const parsed = new URL(uri);
+  const connection = await mysql.createConnection({
+    host: parsed.hostname,
+    port: Number(parsed.port || 3306),
+    user: decodeURIComponent(parsed.username),
+    password: decodeURIComponent(parsed.password),
+    database: decodeURIComponent(parsed.pathname.slice(1)),
+    supportBigNumbers: true,
+    bigNumberStrings: true,
+    decimalNumbers: false
+  });
+  const client = await makeClient(connection);
+  try {
+    await connection.query(`CREATE TEMPORARY TABLE money_requests (
+      id CHAR(36) PRIMARY KEY,
+      user_id CHAR(36) NOT NULL,
+      request_type VARCHAR(12) NOT NULL,
+      method VARCHAR(20) NOT NULL,
+      amount_minor BIGINT NOT NULL,
+      trx_id VARCHAR(120),
+      account_number VARCHAR(120),
+      crypto_amount DECIMAL(20,8),
+      conversion_rate DECIMAL(12,4),
+      status VARCHAR(12) NOT NULL DEFAULT 'pending',
+      reviewed_by CHAR(36),
+      review_note TEXT,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      reviewed_at DATETIME(3),
+      amount_currency CHAR(3) NOT NULL DEFAULT 'BDT',
+      credited_usd_minor BIGINT NULL,
+      debited_usd_minor BIGINT NULL,
+      usd_to_bdt_rate_applied DECIMAL(12,4) NULL
+    ) ENGINE=InnoDB`);
+
+    await connection.beginTransaction();
+    const created = await money.insertMoneyRequest(client, {
+      userId: "user-integration-1",
+      requestType: "deposit",
+      method: "bkash",
+      amountMinor: "128000",
+      trxId: "MYSQL-IT-001",
+      amountCurrency: "USD",
+      creditedUsdMinor: "100000",
+      usdToBdtRateApplied: "128.0000"
+    });
+    assert.equal(created.status, "pending");
+    assert.equal(String(created.amount_minor), "128000");
+    assert.equal(String(created.credited_usd_minor), "100000");
+
+    const locked = await money.lockPendingMoneyRequest(client, created.id);
+    assert.equal(locked.id, created.id);
+    assert.equal(locked.status, "pending");
+    assert.equal(await money.markMoneyRequestReviewed(client, {
+      requestId: created.id,
+      decision: "approved",
+      reviewedBy: "admin-integration-1",
+      note: "Integration test approval"
+    }), 1);
+    await connection.commit();
+
+    await connection.beginTransaction();
+    await assert.rejects(
+      money.lockPendingMoneyRequest(client, created.id),
+      { code: "MONEY_REQUEST_ALREADY_REVIEWED" }
+    );
+    await connection.rollback();
+
+    const [rows] = await connection.execute(
+      "SELECT status,reviewed_by,review_note,amount_currency,credited_usd_minor,usd_to_bdt_rate_applied FROM money_requests WHERE id=?",
+      [created.id]
+    );
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].status, "approved");
+    assert.equal(rows[0].reviewed_by, "admin-integration-1");
+    assert.equal(rows[0].review_note, "Integration test approval");
+    assert.equal(rows[0].amount_currency, "USD");
+    assert.equal(String(rows[0].credited_usd_minor), "100000");
+    assert.equal(String(rows[0].usd_to_bdt_rate_applied), "128.0000");
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    await connection.end();
+  }
+});
