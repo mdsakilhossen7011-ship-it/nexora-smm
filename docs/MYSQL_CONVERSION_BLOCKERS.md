@@ -56,7 +56,7 @@ A `mysql2/promise` adapter must explicitly preserve or deliberately replace each
 
 ## Test coverage and draft-schema caveats
 
-The repository currently has only one test file, `test/currency.test.js`. It tests integer currency arithmetic; it does not exercise a database adapter, SQL compatibility, transactions, user registration, wallet concurrency, supplier callbacks, or any MySQL server.
+The branch currently has two test files: `test/currency.test.js` for integer currency arithmetic and `test/mysql-adapter.test.js` for isolated adapter behavior. The GitHub Actions run for commit `03c77d0d19c501cc463e36aa08c96030d5409fd1` completed successfully, including `npm test` and backend/admin syntax checks. These tests do not exercise converted application SQL, user registration, wallet concurrency, supplier callbacks, or an actual MySQL server.
 
 The MySQL schema draft also contains standalone `ALTER TABLE ... ADD COLUMN` statements without idempotent guards. It is intended for a clean draft database only and must not be rerun blindly. Before release, convert it into ordered versioned migrations with a schema-version table and validate a second run as a no-op.
 
@@ -71,7 +71,7 @@ Important unresolved compatibility work:
 - PostgreSQL `RETURNING` must be rewritten route-by-route; the adapter does not emulate it.
 - SQL placeholders, JSONB operators/casts, ILIKE, interval syntax, upserts, UUID defaults, and PostgreSQL DDL remain unconverted.
 - Error-code mapping and exact transaction behavior still need route-level tests.
-- The new adapter tests have been authored, but no passing CI run or real-MySQL integration run has been verified in this workflow. Mock tests alone cannot prove MySQL compatibility.
+- The adapter tests passed in the GitHub Actions run for commit `03c77d0d19c501cc463e36aa08c96030d5409fd1`. No real-MySQL integration run has been performed. Mock tests alone cannot prove MySQL compatibility.
 
 
 ## Latest static SQL inventory (migration branch)
@@ -88,4 +88,4 @@ These are static source-scan counts, not a complete SQL parser or proof that eac
 
 ## Adapter follow-up
 
-The adapter now validates the MySQL URL and uses the text protocol for parameter-free statements such as transaction commands and DDL, while using prepared execution when parameters are supplied. Eight focused adapter tests are present. GitHub Actions is configured to run `npm test` on pushes to `mysql-migration`, but no workflow run is currently visible, so these tests are not yet verified as passing.
+The adapter now validates the MySQL URL and uses the text protocol for parameter-free statements such as transaction commands and DDL, while using prepared execution when parameters are supplied. Eight focused adapter tests are present. GitHub Actions is configured to run `npm test` on pushes to `mysql-migration`; the run for commit `03c77d0d19c501cc463e36aa08c96030d5409fd1` passed. A later documentation-only commit is still running.
