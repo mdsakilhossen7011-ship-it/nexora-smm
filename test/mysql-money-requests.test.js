@@ -30,6 +30,28 @@ test("money request insert uses UUID, MySQL placeholders, and reads inserted row
   assert.equal(client.calls[0].params[4], "10000");
 });
 
+test("duplicate deposit transaction key becomes a stable application error", async () => {
+  const client = fakeClient([{
+    rows: [], rowCount: 0,
+    error: Object.assign(new Error("Duplicate entry for key 'money_requests_deposit_trx_unique'"), {
+      code: "ER_DUP_ENTRY"
+    })
+  }]);
+  client.query = async (sql, params = []) => {
+    client.calls.push({ sql, params });
+    throw Object.assign(new Error("Duplicate entry for key 'money_requests_deposit_trx_unique'"), {
+      code: "ER_DUP_ENTRY"
+    });
+  };
+  await assert.rejects(
+    money.insertMoneyRequest(client, {
+      userId: "user-2", requestType: "deposit", method: "bkash",
+      amountMinor: "10000", trxId: "TXN123456"
+    }),
+    { code: "DUPLICATE_DEPOSIT_TRANSACTION" }
+  );
+});
+
 test("money request stores captured USD amounts and exchange rate as exact values", async () => {
   const client = fakeClient([{ rows: [], rowCount: 1 }, {
     rows: [{ id: "id", status: "pending" }], rowCount: 1
