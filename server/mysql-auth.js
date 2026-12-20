@@ -1,0 +1,67 @@
+"use strict";
+
+// MySQL-specific auth/session queries. These helpers are intentionally isolated
+// until the route-by-route conversion is complete; server/index.js remains on pg.
+const crypto = require("node:crypto");
+
+async function findGoogleUserForUpdate(client, email) {
+  const result = await client.query(
+    "SELECT id,full_name,username,email,phone,role,status,created_at FROM users WHERE LOWER(email)=LOWER(?) LIMIT 1 FOR UPDATE",
+    [email]
+  );
+  return result.rows[0] || null;
+}
+
+async function usernameExists(client, username) {
+  const result = await client.query(
+    "SELECT 1 AS found FROM users WHERE LOWER(username)=LOWER(?) LIMIT 1",
+    [username]
+  );
+  return result.rowCount > 0;
+}
+
+async function insertUserReturning(client, user) {
+  const id = crypto.randomUUID();
+  await client.query(
+    "INSERT INTO users(id,full_name,username,email,phone,password_hash,referral_code,referred_by) VALUES(?,?,?,?,?,?,?,?)",
+    [id, user.fullName, user.username, user.email, user.phone ?? null, user.passwordHash, user.referralCode, user.referredBy ?? null]
+  );
+  const result = await client.query(
+    "SELECT id,full_name,username,email,phone,role,status,created_at FROM users WHERE id=? LIMIT 1",
+    [id]
+  );
+  if (result.rowCount !== 1) throw new Error("Inserted MySQL user could not be read back.");
+  return result.rows[0];
+}
+
+async function createSession(client, userId, tokenHash, now = new Date()) {
+  const id = crypto.randomUUID();
+  const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  await client.query(
+    "INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)",
+    [id, userId, tokenHash, expiresAt]
+  );
+  return { id, user_id: userId, token_hash: tokenHash, expires_at: expiresAt };
+}
+
+async function findLoginUser(client, login) {
+  const result = await client.query(
+    "SELECT id,password_hash,status FROM users WHERE LOWER(email)=LOWER(?) OR LOWER(username)=LOWER(?) LIMIT 1",
+    [login, login]
+  );
+  return result.rows[0] || null;
+}
+
+async function deleteSession(client, tokenHash) {
+  const result = await client.query("DELETE FROM sessions WHERE token_hash=?", [tokenHash]);
+  return result.rowCount;
+}
+
+module.exports = {
+  findGoogleUserForUpdate,
+  usernameExists,
+  insertUserReturning,
+  createSession,
+  findLoginUser,
+  deleteSession
+};
