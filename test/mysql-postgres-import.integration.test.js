@@ -45,7 +45,7 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
     // Reproduce the PostgreSQL runtime's startup DDL and seed sequence.
     const serverSource = await fs.readFile(path.join(__dirname, "../server/index.js"), "utf8");
     const startupStart = serverSource.indexOf("const port=Number(process.env.PORT||4000);");
-    const startupEnd = serverSource.indexOf("const server=app.listen", startupStart);
+    const startupEnd = serverSource.indexOf(".then(()=>app.listen", startupStart);
     assert.ok(startupStart >= 0 && startupEnd > startupStart, "PostgreSQL startup DDL block must be detectable");
     const startupBlock = serverSource.slice(startupStart, startupEnd);
     const startupStatements = [...startupBlock.matchAll(/pool\.query\("([^"]+)"\)/g)].map(match => match[1]);
