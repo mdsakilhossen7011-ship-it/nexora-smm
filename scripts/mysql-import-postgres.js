@@ -201,6 +201,31 @@ async function preflightSourceDuplicates(source, selectedTables) {
   }
 }
 
+async function preflightSourceLengthLimits(source, selectedTables) {
+  const checks = [
+    {
+      table: "sessions",
+      label: "session token hashes longer than MySQL VARCHAR(255)",
+      sql: "SELECT COUNT(*)::text AS total FROM sessions WHERE LENGTH(token_hash)>255"
+    },
+    {
+      table: "user_api_keys",
+      label: "developer API key hashes longer than MySQL VARCHAR(255)",
+      sql: "SELECT COUNT(*)::text AS total FROM user_api_keys WHERE LENGTH(key_hash)>255"
+    }
+  ];
+  const problems = [];
+  for (const check of checks) {
+    if (!selectedTables.has(check.table)) continue;
+    const result = await source.query(check.sql);
+    const count = BigInt(result.rows[0].total);
+    if (count > 0n) problems.push({ check: check.label, rows: count.toString() });
+  }
+  if (problems.length) {
+    throw new Error("Source-data length preflight failed: " + JSON.stringify(problems));
+  }
+}
+
 async function validateForeignKeys(target, selectedTables) {
   const [constraints] = await target.query(
     "SELECT TABLE_NAME,CONSTRAINT_NAME,GROUP_CONCAT(COLUMN_NAME ORDER BY ORDINAL_POSITION) AS CHILD_COLUMNS,REFERENCED_TABLE_NAME,GROUP_CONCAT(REFERENCED_COLUMN_NAME ORDER BY ORDINAL_POSITION) AS PARENT_COLUMNS FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL GROUP BY TABLE_NAME,CONSTRAINT_NAME,REFERENCED_TABLE_NAME"
@@ -310,6 +335,7 @@ async function runImport({
     }
 
     await preflightSourceDuplicates(source, selectedSet);
+    await preflightSourceLengthLimits(source, selectedSet);
     const summary = {
       mode: apply ? "apply" : "dry-run",
       targetDatabase: targetInfo.database,
@@ -417,5 +443,6 @@ module.exports = {
   parseMysqlUrl,
   convertValue,
   preflightSourceDuplicates,
+  preflightSourceLengthLimits,
   runImport
 };
