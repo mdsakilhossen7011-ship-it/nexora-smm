@@ -111,3 +111,33 @@ test("authenticated session lookup returns null for missing or expired sessions"
   const client = fakeClient([{ rows: [], rowCount: 0 }]);
   assert.equal(await auth.findAuthenticatedUser(client, "expired-token"), null);
 });
+
+test("session token extraction supports bearer, custom header, and cookie", () => {
+  assert.equal(auth.extractSessionToken({ authorization: "Bearer bearer-token", cookie: "nexora_session=cookie-token" }), "bearer-token");
+  assert.equal(auth.extractSessionToken({ "x-session-token": "header-token", cookie: "nexora_session=cookie-token" }), "header-token");
+  assert.equal(auth.extractSessionToken({ cookie: "other=value; nexora_session=cookie-token" }), "cookie-token");
+  assert.equal(auth.extractSessionToken({ cookie: "other=value" }), null);
+});
+
+test("MySQL requireAuth attaches active user from session and continues", async () => {
+  const user = { id: "u1", status: "active" };
+  const pool = fakeClient([{ rows: [user], rowCount: 1 }]);
+  const middleware = auth.createRequireAuth(pool, token => "hashed:" + token);
+  const req = { headers: { authorization: "Bearer raw-token" } };
+  let nextCalled = false;
+  const res = { status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } };
+  await middleware(req, res, () => { nextCalled = true; });
+  assert.equal(nextCalled, true);
+  assert.equal(req.user, user);
+  assert.deepEqual(pool.calls[0].params, ["hashed:raw-token"]);
+});
+
+test("MySQL requireAuth rejects absent or invalid sessions", async () => {
+  const pool = fakeClient([{ rows: [], rowCount: 0 }]);
+  const middleware = auth.createRequireAuth(pool, token => token);
+  const res = { status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } };
+  await middleware({ headers: {} }, res, () => assert.fail("next must not run"));
+  assert.equal(res.code, 401);
+  await middleware({ headers: { "x-session-token": "bad-token" } }, res, () => assert.fail("next must not run"));
+  assert.equal(res.code, 401);
+});
