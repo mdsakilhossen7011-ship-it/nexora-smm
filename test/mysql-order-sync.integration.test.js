@@ -49,7 +49,7 @@ test("MySQL 8 supplier sync/refund operations preserve balances and idempotency"
 
     await connection.query("INSERT INTO platform_currency_settings(id,migration_state,usd_to_bdt_rate) VALUES(TRUE,'prepared',128)");
     await connection.query("INSERT INTO wallet_accounts(user_id,balance_minor,total_spent_minor) VALUES('user-ff',500,1000),('user-smm',0,1000)");
-    await connection.query("INSERT INTO orders(id,user_id,service_id,status,charge_minor,quantity,provider_order_id) VALUES('order-ff','user-ff','service-ff','processing',1000,1,'ff-provider'),('order-smm','user-smm','service-smm','processing',1000,10,'smm-provider')");
+    await connection.query("INSERT INTO orders(id,user_id,service_id,status,charge_minor,quantity,provider_order_id) VALUES('order-ff','user-ff','service-ff','processing',1000,1,'ff-provider'),('order-smm','user-smm','service-smm','processing',1000,10,'smm-provider'),('order-ff-complete','user-ff','service-ff','processing',1000,1,'ff-provider-complete')");
     await connection.query("INSERT INTO services(id,provider_service_id) VALUES('service-ff','ffreseller:tag'),('service-smm','smmcoder:123')");
 
     assert.equal(await refundFFResellerOrder(pool, "order-ff", "user-ff", "Supplier failure"), true);
@@ -66,12 +66,13 @@ test("MySQL 8 supplier sync/refund operations preserve balances and idempotency"
     assert.equal(String(smmWallet[0].balance_minor), "500");
     assert.equal(String(smmWallet[0].total_spent_minor), "500");
 
-    await syncFFResellerOrder(
-      pool, "order-ff-complete", "user-ff",
-      async () => ({ status: "success" }),
-      () => "completed",
-      { info() {}, warn() {}, error() {} }
-    ).catch(() => {});
+    const ffRequest = async path => { assert.match(path, /ff-provider-complete/); return { status: "success" }; };
+    const ffStatus = () => "completed";
+    const logger = { info() {}, warn() {}, error() {} };
+    await syncFFResellerOrder(pool, "order-ff-complete", "user-ff", ffRequest, ffStatus, logger);
+    await syncFFResellerOrder(pool, "order-ff-complete", "user-ff", ffRequest, ffStatus, logger);
+    const [events] = await connection.execute("SELECT COUNT(*) AS count FROM ff_reseller_webhook_events WHERE order_id='order-ff-complete' AND status='completed'");
+    assert.equal(Number(events[0].count), 1);
   } finally {
     await connection.end();
   }
