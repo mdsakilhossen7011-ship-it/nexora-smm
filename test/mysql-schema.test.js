@@ -150,6 +150,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
     const { createMysqlAdapter } = require("../server/mysql-adapter");
     const { createMysqlApp } = require("../server/mysql-runtime");
     const runtimePool = createMysqlAdapter(mysql, { uri, connectionLimit: 2 });
+    let smmCoderAddCalls = 0;
     const app = createMysqlApp({
       pool: runtimePool,
       env: {
@@ -157,7 +158,17 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         SESSION_SECRET: "nexora-real-mysql-test-session-secret-32-chars-minimum",
         APP_ORIGIN: "http://localhost"
       },
-      logger: { error() {} }
+      logger: { error() {} },
+      routeDependencies: {
+        smmCoderRequest: async (action, payload) => {
+          if (action !== "add") return { status: "Pending", remains: "0" };
+          smmCoderAddCalls += 1;
+          if (payload.link === "reject-target") {
+            throw Object.assign(new Error("Disposable supplier rejection"), { providerRejected: true });
+          }
+          return { order: "987654" };
+        }
+      }
     });
     const server = createServer(app);
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -182,6 +193,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       const email = "mysql-runtime-" + Date.now() + "@example.invalid";
       const username = "mysqlrt_" + Date.now().toString(36);
       let registeredUserId = null;
+      let integrationServiceId = null;
       try {
         const registration = await fetch(base + "/api/auth/register", {
           method: "POST",
@@ -327,7 +339,67 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
           error => error.code === "MONEY_REQUEST_ALREADY_REVIEWED"
         );
 
-                // Verify support attachment bytes survive a real MySQL LONGBLOB round-trip.
+                // Exercise the full MySQL order transaction and supplier accept/reject paths.
+        integrationServiceId = require("node:crypto").randomUUID();
+        await runtimePool.query(
+          "INSERT INTO services(id,category,name,description,price_per_1000_minor,cost_per_1000_minor,supplier_rate_usd_per_1000,min_quantity,max_quantity,provider_service_id,enabled) VALUES(?,?,?,?,?,?,?,?,?,?,TRUE)",
+          [integrationServiceId, "facebook", "MySQL integration service", "Disposable test service", "10000", "0", "0", 1, 1000, "smmcoder:mysql-integration"]
+        );
+        const previousProviderKey = process.env.SMM_PROVIDER_API_KEY;
+        process.env.SMM_PROVIDER_API_KEY = "mysql-disposable-test-key";
+        try {
+          const orderRequestId = require("node:crypto").randomUUID();
+          const orderResponse = await fetch(base + "/api/orders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Cookie: registrationCookie },
+            body: JSON.stringify({ serviceId: integrationServiceId, requestId: orderRequestId, target: "https://example.invalid/post", quantity: 10 })
+          });
+          assert.equal(orderResponse.status, 201, "MySQL order should be accepted by the supplier stub");
+          const acceptedOrder = await orderResponse.json();
+          assert.equal(acceptedOrder.order.status, "processing");
+          assert.equal(acceptedOrder.providerOrderId, "987654");
+          assert.equal(smmCoderAddCalls, 1);
+
+          const duplicateOrder = await fetch(base + "/api/orders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Cookie: registrationCookie },
+            body: JSON.stringify({ serviceId: integrationServiceId, requestId: orderRequestId, target: "https://example.invalid/post", quantity: 10 })
+          });
+          assert.equal(duplicateOrder.status, 200, "replayed order request must return the original order");
+          assert.equal((await duplicateOrder.json()).duplicate, true);
+          assert.equal(smmCoderAddCalls, 1, "idempotent replay must not call supplier twice");
+
+          const rejectedOrderId = require("node:crypto").randomUUID();
+          const rejectedResponse = await fetch(base + "/api/orders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Cookie: registrationCookie },
+            body: JSON.stringify({ serviceId: integrationServiceId, requestId: rejectedOrderId, target: "reject-target", quantity: 10 })
+          });
+          assert.equal(rejectedResponse.status, 502, "supplier rejection should be surfaced");
+          const rejectedBody = await rejectedResponse.json();
+          assert.equal(rejectedBody.refunded, true);
+          assert.equal(rejectedBody.order.status, "refunded");
+          assert.equal(smmCoderAddCalls, 2);
+
+          const orderBalance = await runtimePool.query(
+            "SELECT balance_minor FROM wallet_accounts WHERE user_id=?",
+            [registered.user.id]
+          );
+          assert.equal(String(orderBalance.rows[0].balance_minor), "1400", "accepted order charge remains deducted; rejected order is refunded");
+          const orderRows = await runtimePool.query(
+            "SELECT status,provider_order_id FROM orders WHERE user_id=? AND service_id=? ORDER BY created_at",
+            [registered.user.id, integrationServiceId]
+          );
+          assert.equal(orderRows.rowCount, 2);
+          assert.equal(orderRows.rows[0].status, "processing");
+          assert.equal(orderRows.rows[0].provider_order_id, "987654");
+          assert.equal(orderRows.rows[1].status, "refunded");
+        } finally {
+          if (previousProviderKey === undefined) delete process.env.SMM_PROVIDER_API_KEY;
+          else process.env.SMM_PROVIDER_API_KEY = previousProviderKey;
+        }
+
+        // Verify support attachment bytes survive a real MySQL LONGBLOB round-trip.
         const ticketId = require("node:crypto").randomUUID();
         const messageId = require("node:crypto").randomUUID();
         const attachmentId = require("node:crypto").randomUUID();
@@ -450,6 +522,8 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         assert.equal(expired.status, 401, "logged-out MySQL session must no longer authenticate");
       } finally {
         if (registeredUserId) {
+          await runtimePool.query("DELETE FROM orders WHERE user_id=?", [registeredUserId]);
+          if (integrationServiceId) await runtimePool.query("DELETE FROM services WHERE id=?", [integrationServiceId]);
           await runtimePool.query("DELETE FROM support_tickets WHERE user_id=?", [registeredUserId]);
           await runtimePool.query("DELETE FROM money_requests WHERE user_id=? OR reviewed_by=?", [registeredUserId, registeredUserId]);
           await runtimePool.query("DELETE FROM wallet_ledger WHERE user_id=? OR created_by=?", [registeredUserId, registeredUserId]);
