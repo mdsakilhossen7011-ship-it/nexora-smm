@@ -89,3 +89,11 @@ This is a source-level inventory, not a claim that runtime migration is complete
 - In addition to earlier route/security/auth checks, the disposable MySQL integration now covers deposit duplicate protection and approval credit, commission withdrawal reservation/rejection restoration, SMMCoder order acceptance/idempotent replay/provider rejection refund, admin payment/money-limit settings writes, and attachment byte preservation.
 - Schema checks now include PostgreSQL table and column coverage, type-family/nullability parity, selected column defaults, generated unique deposit keys, indexes, singleton seeds, and the initial-schema/startup migration runner's idempotency.
 - The production PostgreSQL `server/index.js` and Render/Neon deployment remain untouched. These tests do not yet replace a full restore-and-regression run against a verified production export.
+## Additional MySQL runtime and schema safety verification — 2026-12-21
+
+- Run `50737122194` passed 220 tests; run `50737238092` passed 221 tests (0 failed, 0 skipped) on disposable MySQL 8.4.
+- The MySQL runtime now has a startup guard that refuses PostgreSQL-only SQL syntax in its isolated MySQL modules; the corresponding test suite passed.
+- Schema integration now explicitly checks that every draft table uses InnoDB and that foreign-key and CHECK constraints are present and enforced by MySQL 8.4.
+- Runtime startup is gated on the versioned startup backfill migration being recorded; recurring support-message cleanup does not start before that migration gate passes.
+- New tests are still running for deterministic pool injection and the stricter startup/schema gates. Do not count those runs as passed until GitHub Actions reports success.
+- These improvements do not convert the remaining PostgreSQL queries in `server/index.js`, do not prove all route behaviors, and do not substitute for a Neon export and separate Jinix restore.
