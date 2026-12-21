@@ -137,3 +137,21 @@ test("registers protected profile endpoints and rejects invalid profile updates"
   assert.equal(res.statusCode, 400);
   assert.equal(calls.length, 0);
 });
+
+test("current-user and profile routes use MySQL placeholders", async () => {
+  const { routes, calls } = setup();
+  const getRes = response();
+  await routes.get("GET /api/me").at(-1)({ user: { id: "u1" } }, getRes, error => { throw error; });
+  assert.deepEqual(calls[0].params, ["u1"]);
+  assert.match(calls[0].sql, /WHERE u\.id=\?/);
+  assert.doesNotMatch(calls[0].sql, /\$1/);
+
+  const patchRes = response();
+  await routes.get("PATCH /api/me").at(-1)({
+    user: { id: "u1" }, body: { fullName: "Updated Member", phone: "01700000000" }
+  }, patchRes, error => { throw error; });
+  assert.deepEqual(calls[1].params, ["Updated Member", "01700000000", "u1"]);
+  assert.match(calls[1].sql, /^UPDATE users SET full_name=\?,phone=\?/);
+  assert.deepEqual(calls[2].params, ["u1"]);
+  assert.match(calls[2].sql, /WHERE id=\? LIMIT 1/);
+});
