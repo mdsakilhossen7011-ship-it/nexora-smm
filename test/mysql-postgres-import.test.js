@@ -7,8 +7,36 @@ const {
   parseMysqlUrl,
   convertValue,
   preflightSourceLengthLimits,
+  validateCriticalFinancialTotals,
   runImport
 } = require("../scripts/mysql-import-postgres");
+
+test("PostgreSQL importer rejects mismatched wallet financial totals", async () => {
+  const source = {
+    query: async () => ({
+      rows: [{
+        rows_total: "1",
+        balance_minor: "500",
+        total_spent_minor: "125",
+        balance_usd_minor: "4",
+        total_spent_usd_minor: "1"
+      }]
+    })
+  };
+  const target = {
+    query: async () => [[{
+      rows_total: "1",
+      balance_minor: "499",
+      total_spent_minor: "125",
+      balance_usd_minor: "4",
+      total_spent_usd_minor: "1"
+    }], []]
+  };
+  await assert.rejects(
+    validateCriticalFinancialTotals(source, target, new Set(["wallet_accounts"])),
+    /Financial integrity check failed for wallet_accounts\.balance_minor/
+  );
+});
 
 test("PostgreSQL importer defaults to a non-destructive dry run", () => {
   const options = parseArgs(["node", "scripts/mysql-import-postgres.js"]);
