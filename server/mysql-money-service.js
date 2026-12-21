@@ -2,6 +2,7 @@
 
 const { randomUUID } = require("node:crypto");
 const { initializeUserFinancialAccounts } = require("./mysql-auth");
+const { bdtMinorToUsdMinor } = require("./currency");
 const {
   lockBalanceAccount,
   readCurrencyStateForUpdate,
@@ -60,7 +61,7 @@ async function submitWithdrawal(pool, {
       error.code = "INSUFFICIENT_COMMISSION_BALANCE";
       throw error;
     }
-    const usdAmount = dualWrite ? BigInt(Math.round(Number(amount) / rate)) : null;
+    const usdAmount = dualWrite ? bdtMinorToUsdMinor(amount, rate) : null;
     if (dualWrite && (wallet.balance_usd_minor == null || toBigInt(wallet.balance_usd_minor, "USD commission balance") < usdAmount)) {
       const error = new Error("USD commission balance is not initialized or is insufficient; withdrawal blocked.");
       error.code = "USD_COMMISSION_BALANCE_UNAVAILABLE";
@@ -107,8 +108,9 @@ async function reviewMoneyRequest(pool, {
       }
       await applyBalanceDelta(client, {
         accountType: "wallet", userId: request.user_id,
-        balanceDeltaMinor: amount.toString(),
-        usdBalanceDeltaMinor: dualWrite ? usd.toString() : null
+        balanceDeltaMinor: amount.toString(), spentDeltaMinor: "0",
+        usdBalanceDeltaMinor: dualWrite ? usd.toString() : null,
+        usdSpentDeltaMinor: dualWrite ? "0" : null
       });
       await insertWalletLedgerEntry(client, {
         userId: request.user_id, amountMinor: amount.toString(),
