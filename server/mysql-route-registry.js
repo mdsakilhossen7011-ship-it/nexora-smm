@@ -38,17 +38,37 @@ function registerMysqlRoutes(app, dependencies = {}) {
   if (!dependencies.pool || typeof dependencies.pool.query !== "function") {
     throw new TypeError("MySQL route registry requires a MySQL adapter pool.");
   }
-  if (typeof dependencies.requireAuth !== "function" || typeof dependencies.requireAdmin !== "function") {
-    throw new TypeError("MySQL route registry requires explicit authentication and admin middleware.");
+  if (typeof dependencies.requireAdmin !== "function") {
+    throw new TypeError("MySQL route registry requires explicit admin middleware.");
   }
 
+  const context = { ...dependencies };
   const registered = [];
   for (const [modulePath, exportName] of routeModules) {
     const register = require(modulePath)[exportName];
     if (typeof register !== "function") {
       throw new TypeError("Missing MySQL route registration export: " + modulePath + "." + exportName);
     }
-    register(app, dependencies);
+
+    // Auth and order modules provide middleware/handlers consumed by later
+    // route modules. Capture those explicit exports rather than silently
+    // mounting downstream endpoints without their dependencies.
+    if (exportName === "registerMysqlFFWebhookRoute" && typeof context.refundOrder !== "function") {
+      context.refundOrder = require("./mysql-order-sync").refundFFResellerOrder.bind(null, context.pool);
+    }
+    const result = register(app, context);
+    if (exportName === "registerMysqlAuthRoutes") {
+      if (!result || typeof result.requireAuth !== "function") {
+        throw new TypeError("MySQL auth route module did not provide requireAuth middleware.");
+      }
+      context.requireAuth = result.requireAuth;
+    }
+    if (exportName === "registerMysqlOrderCreateRoutes") {
+      if (!result || typeof result.createOrder !== "function") {
+        throw new TypeError("MySQL order module did not provide its createOrder handler.");
+      }
+      context.createOrder = result.createOrder;
+    }
     registered.push(exportName);
   }
   return registered;
