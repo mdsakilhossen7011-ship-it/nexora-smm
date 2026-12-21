@@ -131,7 +131,7 @@ function registerMysqlSupportRoutes(app, {
       const messageId = randomUUID();
       await connection.query(
         "INSERT INTO ticket_messages(id,ticket_id,sender_id,message) VALUES(?,?,?,?)",
-        [messageId, req.params.id, req.user.id, message || "[Image attachment]"]
+        [messageId, req.params.id, req.user.id, message]
       );
       if (images.length) await saveImages(connection, messageId, images);
       const nextStatus = req.user.role === "admin" ? "answered" : "open";
