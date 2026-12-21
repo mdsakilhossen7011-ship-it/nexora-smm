@@ -262,6 +262,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       const email = "mysql-runtime-" + Date.now() + "@example.invalid";
       const username = "mysqlrt_" + Date.now().toString(36);
       let registeredUserId = null;
+      let referredUserId = null;
       let integrationServiceId = null;
       try {
         const googleConfig = await fetch(base + "/api/auth/google-config");
@@ -625,6 +626,32 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         const referralSettings = await runtimePool.query(
           "SELECT commission_percent,enabled FROM referral_settings WHERE id=TRUE"
         );
+        // Verify referral-code signup and referrer statistics against MySQL.
+        const referrer = await runtimePool.query(
+          "SELECT referral_code FROM users WHERE id=?",
+          [registered.user.id]
+        );
+        const referredEmail = "mysql-referred-" + Date.now() + "@example.invalid";
+        const referralRegistration = await fetch(base + "/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fullName: "MySQL Referred User",
+            username: "refchild_" + Date.now().toString(36),
+            email: referredEmail,
+            password: "Runtime-Test-Password-123",
+            referralCode: String(referrer.rows[0].referral_code).toLowerCase()
+          })
+        });
+        assert.equal(referralRegistration.status, 201, "valid referral code should allow MySQL registration");
+        const referredBody = await referralRegistration.json();
+        referredUserId = referredBody.user.id;
+        const referralStatsResponse = await fetch(base + "/api/referrals/me", {
+          headers: { Cookie: registrationCookie }
+        });
+        assert.equal(referralStatsResponse.status, 200);
+        const referralStats = await referralStatsResponse.json();
+        assert.equal(String(referralStats.referred_count), "1", "referrer should see the new referred account");
         assert.equal(Number(referralSettings.rows[0].commission_percent), 7);
         assert.equal(Boolean(referralSettings.rows[0].enabled), true);
 
@@ -760,6 +787,9 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         });
         assert.equal(expired.status, 401, "logged-out MySQL session must no longer authenticate");
       } finally {
+        if (referredUserId) {
+          await runtimePool.query("DELETE FROM users WHERE id=?", [referredUserId]);
+        }
         if (registeredUserId) {
           await runtimePool.query("DELETE FROM orders WHERE user_id=?", [registeredUserId]);
           if (integrationServiceId) await runtimePool.query("DELETE FROM services WHERE id=?", [integrationServiceId]);
