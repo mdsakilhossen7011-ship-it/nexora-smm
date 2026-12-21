@@ -208,15 +208,16 @@ function registerMysqlMoneyRoutes(app, { pool, requireAuth, requireAdmin }) {
       bdt = Math.round(cryptoAmount * conversionRate * 100) / 100;
     }
 
+    if ((d.method === "bkash" || d.method === "nagad") && !MOBILE_NUMBER.test(d.accountNumber)) {
+      return res.status(400).json({ error: "Enter a valid sender mobile number." });
+    }
+
     const limits = await pool.query(
       "SELECT minimum_deposit_bdt FROM money_request_settings WHERE id=TRUE LIMIT 1"
     );
     const minimum = Number(limits.rows[0]?.minimum_deposit_bdt || 100);
     if (!Number.isFinite(bdt) || bdt < minimum || bdt > 50000) {
       return res.status(400).json({ error: "Converted deposit must be between ৳" + minimum + " and ৳50,000." });
-    }
-    if ((d.method === "bkash" || d.method === "nagad") && !MOBILE_NUMBER.test(d.accountNumber)) {
-      return res.status(400).json({ error: "Enter a valid sender mobile number." });
     }
 
     try {
