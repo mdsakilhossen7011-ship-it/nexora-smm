@@ -11,7 +11,7 @@ function registerMysqlAdminMoneyRequestReadRoute(app, { pool, requireAuth, requi
 
   app.get("/api/admin/money-requests", requireAuth, requireAdmin, asyncRoute(async (_req, res) => {
     const result = await pool.query(
-      "SELECT m.*,u.username,u.email FROM money_requests m JOIN users u ON u.id=m.user_id ORDER BY m.created_at DESC LIMIT 200"
+      "SELECT m.*,u.username,u.email FROM money_requests m JOIN users u ON u.id=m.user_id ORDER BY m.created_at DESC LIMIT 200", []
     );
     return res.set("Cache-Control", "no-store").json({ requests: result.rows });
   }));
