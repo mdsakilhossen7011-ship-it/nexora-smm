@@ -136,6 +136,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       ["ticket_messages", "ticket_messages_ticket_date_idx"],
       ["ticket_messages", "ticket_messages_created_at_idx"],
       ["user_api_keys", "user_api_keys_user_active_idx"],
+      ["user_api_keys", "user_api_keys_active_lookup_idx"],
       ["ff_reseller_webhook_events", "ff_reseller_webhook_events_order_date_idx"],
       ["real_ads_orders", "real_ads_orders_user_date_idx"],
       ["real_ads_orders", "real_ads_orders_status_date_idx"]
@@ -201,10 +202,10 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
 
     // The empty-database bootstrap above applied both versioned migrations.
     let [migrationRows] = await connection.query("SELECT COUNT(*) AS total FROM schema_migrations");
-    assert.equal(Number(migrationRows[0].total), 2, "migration runner should record initial schema and startup backfill");
+    assert.equal(Number(migrationRows[0].total), 3, "migration runner should record all three versioned migrations");
     await runMysqlMigrations(migrationArgs, { MYSQL_DATABASE_URL: uri });
     [migrationRows] = await connection.query("SELECT COUNT(*) AS total FROM schema_migrations");
-    assert.equal(Number(migrationRows[0].total), 2, "second migration run should be a no-op");
+    assert.equal(Number(migrationRows[0].total), 3, "second migration run should be a no-op");
 
     // Exercise the actual MySQL adapter and registered Express routes against
     // the disposable MySQL 8 schema, not only a fake pool.
