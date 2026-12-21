@@ -75,6 +75,16 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       "SELECT INDEX_NAME FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'money_requests' AND index_name = 'money_requests_deposit_trx_unique' AND non_unique = 0"
     );
     assert.equal(uniqueIndexes.length, 1, "Deposit transaction deduplication unique index must exist");
+
+    const [messageIndexes] = await connection.execute(
+      "SELECT INDEX_NAME FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'ticket_messages' AND index_name = 'ticket_messages_created_at_idx'"
+    );
+    assert.equal(messageIndexes.length, 1, "Support message cleanup index must exist");
+
+    for (const [table, expectedCount] of [["referral_settings", 1], ["currency_settings", 1], ["money_request_settings", 1], ["crypto_payment_settings", 1], ["platform_currency_settings", 1]]) {
+      const [seedRows] = await connection.execute("SELECT COUNT(*) AS total FROM `" + table + "`");
+      assert.equal(Number(seedRows[0].total), expectedCount, "Expected exactly one safe singleton seed in " + table);
+    }
   } finally {
     await connection.end();
   }
