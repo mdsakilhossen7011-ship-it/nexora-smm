@@ -68,7 +68,7 @@ function parseAlterDefinitions(sql, target) {
 }
 
 function parseAlterTypes(sql, target) {
-  const re = /ALTER\\s+TABLE\\s+(?:ONLY\\s+)?(?:public\\.)?["`]?([a-zA-Z0-9_]+)["`] ?\\s+ALTER\\s+COLUMN\\s+["`]?([a-zA-Z0-9_]+)["`]?\\s+TYPE\\s+([^;\\n]+)/gi;
+  const re = /ALTER\s+TABLE\s+(?:ONLY\s+)?(?:public\.)?["`]?([a-zA-Z0-9_]+)["`]?\s+ALTER\s+COLUMN\s+["`]?([a-zA-Z0-9_]+)["`]?\s+TYPE\s+([^;\n]+)/gi;
   let match;
   while ((match = re.exec(sql))) {
     const table = match[1].toLowerCase(), column = match[2].toLowerCase();
