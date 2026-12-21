@@ -97,3 +97,39 @@ test("invalid Free Fire UID is rejected before transaction or balance debit", as
   assert.equal(res.body.error, "Invalid Free Fire UID. Check the UID and try again.");
   assert.equal(calls.length, 1);
 });
+
+test("replayed order request ID returns the existing order without charging or resubmitting", async () => {
+  const serviceId = "00000000-0000-4000-8000-000000000001";
+  const requestId = "00000000-0000-4000-8000-000000000003";
+  let supplierCalls = 0;
+  const { routes, calls, res } = setup({
+    responses: [{
+      rows: [{ category: "instagram", provider_service_id: "smmcoder:123" }],
+      rowCount: 1
+    }],
+    transactionResponses: [{
+      rows: [{
+        id: requestId,
+        status: "processing",
+        charge_minor: "250",
+        created_at: "2026-12-20 12:00:00"
+      }],
+      rowCount: 1
+    }],
+    overrides: {
+      smmCoderRequest: async () => { supplierCalls += 1; return { order: 98765 }; }
+    }
+  });
+
+  await routes.get("/api/orders")({
+    body: { serviceId, requestId, target: "https://example.com/profile", quantity: 100 },
+    user: { id: "00000000-0000-4000-8000-000000000002" }
+  }, res, error => { throw error; });
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.duplicate, true);
+  assert.equal(res.body.order.id, requestId);
+  assert.equal(supplierCalls, 0);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].sql, /SELECT id,status,charge_minor,created_at FROM orders/);
+});
