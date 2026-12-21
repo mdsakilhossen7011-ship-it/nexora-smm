@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { registerMysqlAdminOrderActionRoutes } = require("../server/mysql-admin-order-action-routes");
+const { registerMysqlAdminOrderReadRoutes } = require("../server/mysql-admin-order-read-routes");
 
 function setup(pool) {
   const routes = new Map();
@@ -111,4 +112,43 @@ test("cancel-refund returns the full charge and marks the pending order refunded
   assert.ok(calls.some(x => typeof x === "object" && /UPDATE wallet_accounts/.test(x.sql)));
   assert.ok(calls.some(x => typeof x === "object" && /INSERT INTO wallet_ledger/.test(x.sql)));
   assert.ok(calls.includes("COMMIT"));
+});
+
+
+test("supplier submission review queue flags ambiguous SMMCoder orders without modifying them", async () => {
+  const routes = new Map();
+  const calls = [];
+  const app = { get(path, ...handlers) { routes.set("GET " + path, handlers); } };
+  const pass = (_req, _res, next) => next();
+  const pool = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      return {
+        rows: [{
+          id: "order-1", status: "processing", provider_order_id: null,
+          provider_error: "Supplier response was uncertain", provider_service_id: "smmcoder:123"
+        }],
+        rowCount: 1
+      };
+    }
+  };
+  registerMysqlAdminOrderReadRoutes(app, { pool, requireAuth: pass, requireAdmin: pass });
+  const handler = routes.get("GET /api/admin/orders/supplier-submission-review").at(-1);
+  const res = {
+    headers: {}, body: null,
+    set(name, value) { this.headers[name] = value; return this; },
+    json(body) { this.body = body; return this; }
+  };
+  await handler({ query: {} }, res, error => { throw error; });
+
+  assert.equal(res.headers["Cache-Control"], "no-store");
+  assert.equal(res.body.orders.length, 1);
+  assert.equal(res.body.orders[0].supplier_submission_state, "unknown");
+  assert.match(res.body.orders[0].safe_action, /Do not resubmit automatically/);
+  assert.match(res.body.warning, /may already have been accepted/);
+  assert.match(calls[0].sql, /provider_order_id IS NULL/);
+  assert.match(calls[0].sql, /smmcoder:%/);
+  assert.match(calls[0].sql, /INTERVAL 2 MINUTE/);
+  assert.equal(calls.length, 1);
+  assert.equal(calls.some(call => /UPDATE|INSERT|DELETE/i.test(call.sql)), false);
 });
