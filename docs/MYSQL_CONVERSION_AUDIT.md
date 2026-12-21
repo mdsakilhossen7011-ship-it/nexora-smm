@@ -112,3 +112,9 @@ This is a source-level inventory, not a claim that runtime migration is complete
 - The guarded importer in `scripts/mysql-import-postgres.js` defaults to dry-run, requires explicit `--apply --replace-target --confirm-target=...` for writes, preserves `schema_migrations`, uses a read-only repeatable-read PostgreSQL snapshot, copies in batches, and checks source/target table+column parity, duplicate risks, bounded token-hash lengths, row counts and foreign-key relationships.
 - PostgreSQL 16 → MySQL 8.4 CI integration passed for commit `83caad3`: 235 tests passed, 0 failed. The integration created a disposable PostgreSQL schema and a disposable MySQL database, exercised dry-run and apply, then verified user credentials/referral code, support attachment bytes, JSONB audit details, foreign keys and preservation of the migration ledger.
 - This proves the import path on fixtures only. It is not a live Neon export/import, not a Jinix-hosted database test, and not proof that every real production row has been restored.
+## Live migration blockers (checked 2026-12-21)
+
+- The Neon `nexora-smm` production branch is present, but read-only catalog access currently returns HTTP 402: account/project quota exceeded. Neon reports the next quota reset as 2027-01-01. No live source dump or live row export has been obtained.
+- No NEXORA Jinix MySQL database/connection has been created or verified yet. The importer has only been exercised against disposable PostgreSQL 16 and MySQL 8.4 CI databases.
+- Therefore no real user data has been copied and no production cutover has been attempted. Render/Neon production remains untouched.
+
