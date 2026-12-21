@@ -425,7 +425,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
           "SELECT balance_minor FROM commission_accounts WHERE user_id=?",
           [registered.user.id]
         );
-        assert.equal(String(commission.rows[0].balance_minor), "1000", "legacy BDT withdrawal must not reserve commission balance");
+        assert.equal(String(commission.rows[0].balance_minor), "600", "legacy BDT withdrawal should reserve commission balance");
         await reviewMoneyRequest(runtimePool, {
           requestId: withdrawal.id,
           decision: "rejected",
@@ -436,7 +436,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
           "SELECT balance_minor FROM commission_accounts WHERE user_id=?",
           [registered.user.id]
         );
-        assert.equal(String(commission.rows[0].balance_minor), "1000", "legacy BDT rejection must not refund an amount that was never reserved");
+        assert.equal(String(commission.rows[0].balance_minor), "1000", "legacy BDT rejection should restore the reserved commission balance");
         await assert.rejects(
           reviewMoneyRequest(runtimePool, {
             requestId: withdrawal.id,
