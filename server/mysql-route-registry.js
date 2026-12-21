@@ -62,10 +62,6 @@ function registerMysqlRoutes(app, dependencies = {}) {
     throw new TypeError("MySQL route registry requires a MySQL adapter pool.");
   }
 
-  // Fail before mounting even the health/auth routes. A partially mounted app
-  // can look healthy while supplier-backed order endpoints are unavailable.
-  assertMysqlRouteDependencies(dependencies);
-
   const context = {
     ...dependencies,
     z: dependencies.z || z,
@@ -93,6 +89,8 @@ function registerMysqlRoutes(app, dependencies = {}) {
   if (typeof context.checkFFResellerUid !== "function") {
     context.checkFFResellerUid = uid => ffProvider.checkFFResellerUid(uid, context.ffResellerRequest);
   }
+  // Validate the fully resolved dependencies before mounting any route.
+  assertMysqlRouteDependencies(context);
   const registered = [];
 
   for (const [modulePath, exportName] of routeModules) {
