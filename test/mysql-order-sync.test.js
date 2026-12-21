@@ -48,11 +48,12 @@ test("FF Reseller failure refunds wallet and records a refund ledger entry once"
   ]);
   const pool = fakePool([], client);
   assert.equal(await refundFFResellerOrder(pool, "order-1", "user-1", "Supplier failed"), true);
-  assert.match(client.calls[0].sql, /FOR UPDATE/);
-  assert.match(client.calls[1].sql, /status='refunded'/);
-  assert.deepEqual(client.calls[3].params, ["1000", "1000", "user-1"]);
-  assert.match(client.calls[4].sql, /INSERT INTO wallet_ledger/);
-  assert.equal(client.calls[4].params[3], "refund");
+  const sqlCalls = client.calls.filter(call => call.sql);
+  assert.match(sqlCalls[0].sql, /FOR UPDATE/);
+  assert.match(sqlCalls[1].sql, /status='refunded'/);
+  assert.deepEqual(sqlCalls[3].params, ["1000", "1000", "user-1"]);
+  assert.match(sqlCalls[4].sql, /INSERT INTO wallet_ledger/);
+  assert.equal(sqlCalls[4].params[3], "refund");
   assert.ok(client.calls.some(call => call.transaction === "commit"));
 });
 
@@ -88,10 +89,11 @@ test("SMMCoder partial delivery refunds the undelivered proportion in one transa
     { rows: [{ provider_order_id: "provider-1", status: "processing", provider_service_id: "smmcoder:123" }], rowCount: 1 }
   ], client);
   await syncSmmCoderOrder(pool, "order-1", "user-1", async () => ({ status: "partial", remains: 5 }));
-  assert.match(client.calls[0].sql, /FOR UPDATE/);
-  assert.deepEqual(client.calls[1].params, [5, "order-1"]);
-  assert.deepEqual(client.calls[3].params, ["500", "500", "user-1"]);
-  assert.equal(client.calls[4].params[3], "refund");
+  const sqlCalls = client.calls.filter(call => call.sql);
+  assert.match(sqlCalls[0].sql, /FOR UPDATE/);
+  assert.deepEqual(sqlCalls[1].params, [5, "order-1"]);
+  assert.deepEqual(sqlCalls[3].params, ["500", "500", "user-1"]);
+  assert.equal(sqlCalls[4].params[3], "refund");
   assert.ok(client.calls.some(call => call.transaction === "commit"));
 });
 
