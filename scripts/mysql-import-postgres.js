@@ -285,6 +285,19 @@ async function validateCriticalFinancialTotals(source, target, selectedTables) {
       my: "SELECT CAST(COUNT(*) AS CHAR) AS rows_total,CAST(COALESCE(SUM(amount_minor),0) AS CHAR) AS amount_minor,CAST(COALESCE(SUM(credited_usd_minor),0) AS CHAR) AS credited_usd_minor,CAST(COALESCE(SUM(debited_usd_minor),0) AS CHAR) AS debited_usd_minor FROM money_requests",
       fields: ["rows_total","amount_minor","credited_usd_minor","debited_usd_minor"]
     }
+,
+    {
+      table: "services",
+      pg: "SELECT COUNT(*)::text AS rows_total,COALESCE(SUM(price_per_1000_minor),0)::text AS price_per_1000_minor,COALESCE(SUM(cost_per_1000_minor),0)::text AS cost_per_1000_minor,COALESCE(SUM(price_usd_minor),0)::text AS price_usd_minor,COALESCE(SUM(cost_usd_minor),0)::text AS cost_usd_minor FROM services",
+      my: "SELECT CAST(COUNT(*) AS CHAR) AS rows_total,CAST(COALESCE(SUM(price_per_1000_minor),0) AS CHAR) AS price_per_1000_minor,CAST(COALESCE(SUM(cost_per_1000_minor),0) AS CHAR) AS cost_per_1000_minor,CAST(COALESCE(SUM(price_usd_minor),0) AS CHAR) AS price_usd_minor,CAST(COALESCE(SUM(cost_usd_minor),0) AS CHAR) AS cost_usd_minor FROM services",
+      fields: ["rows_total","price_per_1000_minor","cost_per_1000_minor","price_usd_minor","cost_usd_minor"]
+    },
+    {
+      table: "support_attachments",
+      pg: "SELECT COUNT(*)::text AS rows_total,COALESCE(SUM(bytes),0)::text AS bytes_total,COALESCE(SUM(OCTET_LENGTH(data)),0)::text AS data_bytes FROM support_attachments",
+      my: "SELECT CAST(COUNT(*) AS CHAR) AS rows_total,CAST(COALESCE(SUM(bytes),0) AS CHAR) AS bytes_total,CAST(COALESCE(SUM(OCTET_LENGTH(data)),0) AS CHAR) AS data_bytes FROM support_attachments",
+      fields: ["rows_total","bytes_total","data_bytes"]
+    }
   ];
   const verified = [];
   for (const check of checks) {
