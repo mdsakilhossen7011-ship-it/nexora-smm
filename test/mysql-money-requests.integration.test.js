@@ -125,3 +125,79 @@ test("MySQL 8 money requests insert, lock, approve, and prevent a second review"
     await connection.end();
   }
 });
+
+
+test("MySQL 8 concurrent admin reviews serialize on the money-request row", {
+  skip: !process.env.MYSQL_IMPORT_ROOT_URL ? "Set MYSQL_IMPORT_ROOT_URL for isolated concurrency database tests." : false,
+  timeout: 30000
+}, async () => {
+  const rootUrl = new URL(process.env.MYSQL_IMPORT_ROOT_URL);
+  const rootConfig = {
+    host: rootUrl.hostname,
+    port: Number(rootUrl.port || 3306),
+    user: decodeURIComponent(rootUrl.username),
+    password: decodeURIComponent(rootUrl.password),
+    database: "mysql",
+    supportBigNumbers: true,
+    bigNumberStrings: true
+  };
+  const databaseName = "nexora_money_lock_test";
+  const root = await mysql.createConnection(rootConfig);
+  let first, second;
+  try {
+    await root.query("DROP DATABASE IF EXISTS `" + databaseName + "`");
+    await root.query("CREATE DATABASE `" + databaseName + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+    const config = { ...rootConfig, database: databaseName };
+    first = await mysql.createConnection(config);
+    second = await mysql.createConnection(config);
+    await first.query(`CREATE TABLE money_requests (
+      id CHAR(36) PRIMARY KEY,
+      user_id CHAR(36) NOT NULL,
+      request_type VARCHAR(12) NOT NULL,
+      method VARCHAR(20) NOT NULL,
+      amount_minor BIGINT NOT NULL,
+      status VARCHAR(12) NOT NULL DEFAULT 'pending',
+      reviewed_by CHAR(36),
+      review_note TEXT,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      reviewed_at DATETIME(3)
+    ) ENGINE=InnoDB`);
+    await first.execute(
+      "INSERT INTO money_requests(id,user_id,request_type,method,amount_minor,status) VALUES(?,?,?,?,?,'pending')",
+      ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "withdrawal", "bkash", "5000"]
+    );
+
+    const firstClient = await makeClient(first);
+    const secondClient = await makeClient(second);
+    await first.beginTransaction();
+    const locked = await money.lockPendingMoneyRequest(firstClient, "00000000-0000-4000-8000-000000000001");
+    assert.equal(locked.status, "pending");
+
+    await second.beginTransaction();
+    const secondReview = money.lockPendingMoneyRequest(secondClient, "00000000-0000-4000-8000-000000000001");
+    await new Promise(resolve => setTimeout(resolve, 150));
+    await money.markMoneyRequestReviewed(firstClient, {
+      requestId: locked.id,
+      decision: "rejected",
+      reviewedBy: "00000000-0000-4000-8000-000000000003",
+      note: "First reviewer wins"
+    });
+    await first.commit();
+
+    await assert.rejects(secondReview, { code: "MONEY_REQUEST_ALREADY_REVIEWED" });
+    await second.rollback();
+    const [rows] = await first.execute(
+      "SELECT status,reviewed_by,review_note FROM money_requests WHERE id=?",
+      ["00000000-0000-4000-8000-000000000001"]
+    );
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].status, "rejected");
+    assert.equal(rows[0].reviewed_by, "00000000-0000-4000-8000-000000000003");
+    assert.equal(rows[0].review_note, "First reviewer wins");
+  } finally {
+    if (first) await first.end();
+    if (second) await second.end();
+    await root.query("DROP DATABASE IF EXISTS `" + databaseName + "`");
+    await root.end();
+  }
+});
