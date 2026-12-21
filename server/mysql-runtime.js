@@ -105,7 +105,6 @@ function createMysqlApp({ pool, env = process.env, logger = console } = {}) {
   });
 
   const root = path.join(__dirname, "..");
-  const requireAuth = app.locals.mysqlRequireAuth;
   const requireAdmin = app.locals.mysqlRequireAdmin;
   const protectedFiles = new Set([
     "/admin.html", "/admin.css", "/admin.js",
@@ -122,11 +121,10 @@ function createMysqlApp({ pool, env = process.env, logger = console } = {}) {
         return originalJson(body);
       };
     }
-    requireAuth(req, res, error => {
+    requireAdmin(req, res, error => {
       res.json = originalJson;
       if (error) return next(error);
-      if (res.headersSent) return;
-      return requireAdmin(req, res, next);
+      return next();
     });
   });
 
