@@ -160,6 +160,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       },
       logger: { error() {} },
       routeDependencies: {
+        secret: "mysql-disposable-ff-webhook-secret",
         smmCoderRequest: async (action, payload) => {
           if (action !== "add") return { status: "Pending", remains: "0" };
           smmCoderAddCalls += 1;
@@ -399,6 +400,60 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
           else process.env.SMM_PROVIDER_API_KEY = previousProviderKey;
         }
 
+        // Exercise the FF Reseller HMAC webhook and idempotent refund on real MySQL.
+        const ffServiceId = require("node:crypto").randomUUID();
+        const ffOrderId = require("node:crypto").randomUUID();
+        await runtimePool.query(
+          "INSERT INTO services(id,category,name,description,price_per_1000_minor,cost_per_1000_minor,supplier_rate_usd_per_1000,min_quantity,max_quantity,provider_service_id,enabled) VALUES(?,?,?,?,?,?,?,?,?,?,TRUE)",
+          [ffServiceId, "free_fire", "MySQL FF webhook test", "Disposable FF service", "200", "0", "0", 1, 10, "ffreseller:mysql-test"]
+        );
+        await runtimePool.query(
+          "INSERT INTO orders(id,user_id,service_id,target,quantity,charge_minor,status,provider_order_id) VALUES(?,?,?,?,?,'200','processing',?)",
+          [ffOrderId, registered.user.id, ffServiceId, "123456789", 1, ffOrderId]
+        );
+        await runtimePool.query(
+          "UPDATE wallet_accounts SET balance_minor=balance_minor-200,total_spent_minor=total_spent_minor+200 WHERE user_id=?",
+          [registered.user.id]
+        );
+        await runtimePool.query(
+          "INSERT INTO wallet_ledger(id,user_id,amount_minor,entry_type,reference_id,note) VALUES(?,?,?,'order_charge',?,'FF webhook integration charge')",
+          [require("node:crypto").randomUUID(), registered.user.id, "-200", ffOrderId]
+        );
+        const { createWebhookToken } = require("../server/mysql-ff-webhook-route");
+        const webhookToken = createWebhookToken(ffOrderId, "mysql-disposable-ff-webhook-secret");
+        const webhookUrl = base + "/api/webhooks/ff-reseller?token=" + encodeURIComponent(webhookToken);
+        const failedWebhook = await fetch(webhookUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderid: ffOrderId, status: "failed", content: "Disposable supplier failure" })
+        });
+        assert.equal(failedWebhook.status, 200);
+        assert.equal((await failedWebhook.json()).status, "refunded");
+        const webhookOrder = await runtimePool.query("SELECT status FROM orders WHERE id=?", [ffOrderId]);
+        assert.equal(webhookOrder.rows[0].status, "refunded");
+        let webhookBalance = await runtimePool.query(
+          "SELECT balance_minor FROM wallet_accounts WHERE user_id=?",
+          [registered.user.id]
+        );
+        assert.equal(String(webhookBalance.rows[0].balance_minor), "1400", "failed FF webhook must restore the order charge");
+        const replayedWebhook = await fetch(webhookUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderid: ffOrderId, status: "failed" })
+        });
+        assert.equal(replayedWebhook.status, 200);
+        assert.equal((await replayedWebhook.json()).alreadyFinal, true);
+        webhookBalance = await runtimePool.query(
+          "SELECT balance_minor FROM wallet_accounts WHERE user_id=?",
+          [registered.user.id]
+        );
+        assert.equal(String(webhookBalance.rows[0].balance_minor), "1400", "replayed FF webhook must not double-refund");
+        const webhookEvents = await runtimePool.query(
+          "SELECT COUNT(*) AS total FROM ff_reseller_webhook_events WHERE order_id=?",
+          [ffOrderId]
+        );
+        assert.equal(Number(webhookEvents.rows[0].total), 1);
+
         // Verify support attachment bytes survive a real MySQL LONGBLOB round-trip.
         const ticketId = require("node:crypto").randomUUID();
         const messageId = require("node:crypto").randomUUID();
@@ -524,6 +579,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         if (registeredUserId) {
           await runtimePool.query("DELETE FROM orders WHERE user_id=?", [registeredUserId]);
           if (integrationServiceId) await runtimePool.query("DELETE FROM services WHERE id=?", [integrationServiceId]);
+          await runtimePool.query("DELETE FROM services WHERE name='MySQL FF webhook test' AND category='free_fire'");
           await runtimePool.query("DELETE FROM support_tickets WHERE user_id=?", [registeredUserId]);
           await runtimePool.query("DELETE FROM money_requests WHERE user_id=? OR reviewed_by=?", [registeredUserId, registeredUserId]);
           await runtimePool.query("DELETE FROM wallet_ledger WHERE user_id=? OR created_by=?", [registeredUserId, registeredUserId]);
