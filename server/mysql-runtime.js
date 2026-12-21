@@ -231,11 +231,16 @@ function createMysqlRuntime({ env = process.env, logger = console, pool: provide
   let cleanupTimer = null;
   async function startBackgroundJobs() {
     if (cleanupTimer) return;
+    const requiredMigrations = [
+      "20261221_initial_schema.sql",
+      "20261221_startup_data_backfill.sql"
+    ];
     const ready = await pool.query(
-      "SELECT version FROM schema_migrations WHERE version=? LIMIT 1",
-      ["20261221_startup_data_backfill.sql"]
+      "SELECT version FROM schema_migrations WHERE version IN (?,?)",
+      requiredMigrations
     );
-    if (!ready.rowCount) {
+    const appliedMigrations = new Set(ready.rows.map(row => row.version));
+    if (!requiredMigrations.every(version => appliedMigrations.has(version))) {
       throw new Error("MySQL schema migrations are incomplete. Run npm run db:mysql:migrate before starting the runtime.");
     }
     const runCleanup = () => cleanupExpiredSupportMessages(pool);
