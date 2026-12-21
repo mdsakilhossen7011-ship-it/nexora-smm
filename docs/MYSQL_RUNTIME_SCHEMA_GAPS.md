@@ -8,13 +8,13 @@ This audit compares the startup DDL chain in server/index.js (around lines 1440â
 
 | PostgreSQL startup behavior | MySQL draft status | Required treatment |
 |---|---|---|
-| users.referral_code backfill from UUID for existing users | Column exists; backfill absent | Add a one-time, resumable data migration; preserve existing referral codes |
+| users.referral_code backfill from UUID for existing users | Separate idempotent MySQL data migration added | Integration test verifies NULL-only backfill and preservation of existing codes |
 | Unique index on upper(referral_code) | Draft has a UNIQUE column under case-insensitive collation | Verify actual Jinix collation and duplicate data first; do not assume exact parity |
 | users_referred_by_idx | Added inline to the MySQL draft users table | Verified by the MySQL 8 schema integration test |
 | ticket_messages_created_at_idx | Added inline to the MySQL draft ticket_messages table | Verified by the MySQL 8 schema integration test |
 | Partial unique index on money_requests(method, lower(trx_id)) for deposits with non-null trx_id | Represented by a stored generated `deposit_trx_key` column plus a unique index | Check existing duplicate deposit transactions before importing; the generated-column strategy is covered by the disposable MySQL 8 schema test |
 | Legacy SMMEXO/provider-service cleanup UPDATE | Not represented | Decide whether this historical data cleanup is still required; do not silently run it during import |
-| Free Fire package seed inserts | Not represented | Make a separate idempotent seed migration; verify existing services before adding anything |
+| Free Fire package seed inserts | Separate idempotent MySQL data migration added for all six packages | Integration test runs migration twice and verifies exactly six expected packages |
 | Default singleton rows for crypto payment, money request, referral and currency settings | Idempotent INSERT IGNORE seeds included | Verified by the MySQL 8 schema integration test; existing values are preserved |
 
 ## Important schema parity observations
@@ -45,3 +45,15 @@ Safety: Do not apply this draft to the live Jinix database. Do not change Render
 - The schema integration test applies the complete draft twice against a disposable MySQL 8 database. Latest CI status must be checked on the current branch head; older failed runs for the removed duplicate compatibility test are historical and not current-head failures.
 
 Still outstanding: referral-code backfill, Free Fire seed parity, legacy provider-service archival decision, and a full runtime schema/data comparison. Do not execute the draft on Jinix or production.
+
+
+## Startup data migration added â€” 2026-12-21
+
+Added `database/migrations/mysql/20261221_startup_data_backfill.sql`:
+- Backfills only NULL referral codes using the same UUID-derived `NX` code shape as PostgreSQL; existing referral codes are never overwritten.
+- Adds the six Free Fire package rows only when the same category/name does not already exist.
+- Does not touch balances, orders, sessions, supplier configuration, or legacy SMMEXO services.
+
+The MySQL schema integration test now runs this data migration twice against the disposable database, verifies the expected generated referral code, verifies a pre-existing code remains unchanged, and confirms all six package rows exist exactly once.
+
+Legacy SMMEXO archival remains intentionally excluded pending explicit review of current service/order references. The migration files remain draft-only and have not been applied to Jinix or production.
