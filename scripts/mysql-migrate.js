@@ -4,6 +4,7 @@
 // MySQL DDL implicitly commits: each migration must be independently safe to retry.
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const mysql = require('mysql2/promise');
 
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'database', 'migrations', 'mysql');
@@ -14,15 +15,30 @@ function listMigrations() {
     .sort();
 }
 
-async function run() {
-  if (process.argv[2] !== 'apply') {
+function buildConnectionUrl(env = process.env) {
+  // Match the runtime adapter's canonical variable; retain MYSQL_URL for older setups.
+  const raw = env.MYSQL_DATABASE_URL || env.MYSQL_URL;
+  if (!raw) throw new Error('MYSQL_DATABASE_URL (or legacy MYSQL_URL) is required; no database was contacted.');
+  let url;
+  try { url = new URL(raw); } catch {
+    throw new Error('MySQL database URL must be a valid mysql:// URL.');
+  }
+  if (!['mysql:', 'mysql2:'].includes(url.protocol) || !url.hostname || !url.username || !url.pathname || url.pathname === '/') {
+    throw new Error('MySQL database URL must include mysql://, username, host, and database name.');
+  }
+  if (url.hash) throw new Error('MySQL database URL must not contain a fragment.');
+  // URLSearchParams.set replaces duplicate options instead of appending conflicting values.
+  url.searchParams.set('multipleStatements', 'true');
+  url.searchParams.set('charset', 'utf8mb4');
+  return url.toString();
+}
+
+async function run(argv = process.argv, env = process.env) {
+  if (argv[2] !== 'apply') {
     throw new Error('Usage: npm run db:mysql:migrate -- apply');
   }
-  if (!process.env.MYSQL_URL) {
-    throw new Error('MYSQL_URL is required; no database was contacted.');
-  }
 
-  const connection = await mysql.createConnection(process.env.MYSQL_URL + (process.env.MYSQL_URL.includes('?') ? '&' : '?') + 'multipleStatements=true&charset=utf8mb4');
+  const connection = await mysql.createConnection(buildConnectionUrl(env));
 
   try {
     await connection.query(`
@@ -40,7 +56,7 @@ async function run() {
 
     for (const filename of listMigrations()) {
       const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, filename), 'utf8');
-      const checksum = require('node:crypto').createHash('sha256').update(sql).digest('hex');
+      const checksum = crypto.createHash('sha256').update(sql).digest('hex');
       if (applied.has(filename)) {
         if (applied.get(filename) !== checksum) {
           throw new Error(`Applied migration was edited: ${filename}. Add a new migration instead.`);
@@ -62,7 +78,11 @@ async function run() {
   }
 }
 
-run().catch((error) => {
-  console.error('MySQL migration failed:', error.message);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  run().catch((error) => {
+    console.error('MySQL migration failed:', error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { buildConnectionUrl, listMigrations, run };
