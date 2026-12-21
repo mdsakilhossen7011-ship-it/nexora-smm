@@ -193,7 +193,7 @@ CREATE TABLE IF NOT EXISTS ticket_messages (
   id CHAR(36) PRIMARY KEY,
   ticket_id CHAR(36) NOT NULL,
   sender_id CHAR(36) NOT NULL,
-  message TEXT NOT NULL DEFAULT (''),
+  message TEXT NOT NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   INDEX ticket_messages_ticket_date_idx(ticket_id, created_at),
   INDEX ticket_messages_created_at_idx(created_at),
@@ -289,7 +289,7 @@ CREATE TABLE IF NOT EXISTS user_api_keys (
 CREATE TABLE IF NOT EXISTS site_settings (
   id BOOLEAN PRIMARY KEY DEFAULT TRUE,
   enabled BOOLEAN NOT NULL DEFAULT FALSE,
-  message TEXT NOT NULL,
+  message TEXT NOT NULL DEFAULT (''),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by CHAR(36),
   CONSTRAINT site_settings_id_chk CHECK(id=TRUE),
