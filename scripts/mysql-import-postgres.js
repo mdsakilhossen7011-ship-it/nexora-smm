@@ -253,6 +253,56 @@ async function validateForeignKeys(target, selectedTables) {
   }
 }
 
+async function validateCriticalFinancialTotals(source, target, selectedTables) {
+  const checks = [
+    {
+      table: "wallet_accounts",
+      pg: "SELECT COUNT(*)::text AS rows_total,COALESCE(SUM(balance_minor),0)::text AS balance_minor,COALESCE(SUM(total_spent_minor),0)::text AS total_spent_minor,COALESCE(SUM(balance_usd_minor),0)::text AS balance_usd_minor,COALESCE(SUM(total_spent_usd_minor),0)::text AS total_spent_usd_minor FROM wallet_accounts",
+      my: "SELECT CAST(COUNT(*) AS CHAR) AS rows_total,CAST(COALESCE(SUM(balance_minor),0) AS CHAR) AS balance_minor,CAST(COALESCE(SUM(total_spent_minor),0) AS CHAR) AS total_spent_minor,CAST(COALESCE(SUM(balance_usd_minor),0) AS CHAR) AS balance_usd_minor,CAST(COALESCE(SUM(total_spent_usd_minor),0) AS CHAR) AS total_spent_usd_minor FROM wallet_accounts",
+      fields: ["rows_total","balance_minor","total_spent_minor","balance_usd_minor","total_spent_usd_minor"]
+    },
+    {
+      table: "commission_accounts",
+      pg: "SELECT COUNT(*)::text AS rows_total,COALESCE(SUM(balance_minor),0)::text AS balance_minor,COALESCE(SUM(balance_usd_minor),0)::text AS balance_usd_minor FROM commission_accounts",
+      my: "SELECT CAST(COUNT(*) AS CHAR) AS rows_total,CAST(COALESCE(SUM(balance_minor),0) AS CHAR) AS balance_minor,CAST(COALESCE(SUM(balance_usd_minor),0) AS CHAR) AS balance_usd_minor FROM commission_accounts",
+      fields: ["rows_total","balance_minor","balance_usd_minor"]
+    },
+    {
+      table: "wallet_ledger",
+      pg: "SELECT COUNT(*)::text AS rows_total,COALESCE(SUM(amount_minor),0)::text AS amount_minor,COALESCE(SUM(amount_usd_minor),0)::text AS amount_usd_minor FROM wallet_ledger",
+      my: "SELECT CAST(COUNT(*) AS CHAR) AS rows_total,CAST(COALESCE(SUM(amount_minor),0) AS CHAR) AS amount_minor,CAST(COALESCE(SUM(amount_usd_minor),0) AS CHAR) AS amount_usd_minor FROM wallet_ledger",
+      fields: ["rows_total","amount_minor","amount_usd_minor"]
+    },
+    {
+      table: "orders",
+      pg: "SELECT COUNT(*)::text AS rows_total,COALESCE(SUM(charge_minor),0)::text AS charge_minor,COALESCE(SUM(charge_usd_minor),0)::text AS charge_usd_minor FROM orders",
+      my: "SELECT CAST(COUNT(*) AS CHAR) AS rows_total,CAST(COALESCE(SUM(charge_minor),0) AS CHAR) AS charge_minor,CAST(COALESCE(SUM(charge_usd_minor),0) AS CHAR) AS charge_usd_minor FROM orders",
+      fields: ["rows_total","charge_minor","charge_usd_minor"]
+    },
+    {
+      table: "money_requests",
+      pg: "SELECT COUNT(*)::text AS rows_total,COALESCE(SUM(amount_minor),0)::text AS amount_minor,COALESCE(SUM(credited_usd_minor),0)::text AS credited_usd_minor,COALESCE(SUM(debited_usd_minor),0)::text AS debited_usd_minor FROM money_requests",
+      my: "SELECT CAST(COUNT(*) AS CHAR) AS rows_total,CAST(COALESCE(SUM(amount_minor),0) AS CHAR) AS amount_minor,CAST(COALESCE(SUM(credited_usd_minor),0) AS CHAR) AS credited_usd_minor,CAST(COALESCE(SUM(debited_usd_minor),0) AS CHAR) AS debited_usd_minor FROM money_requests",
+      fields: ["rows_total","amount_minor","credited_usd_minor","debited_usd_minor"]
+    }
+  ];
+  const verified = [];
+  for (const check of checks) {
+    if (!selectedTables.has(check.table)) continue;
+    const sourceResult = await source.query(check.pg);
+    const [targetRows] = await target.query(check.my);
+    for (const field of check.fields) {
+      const sourceValue = BigInt(String(sourceResult.rows[0][field] ?? "0"));
+      const targetValue = BigInt(String(targetRows[0][field] ?? "0"));
+      if (sourceValue !== targetValue) {
+        throw new Error("Financial integrity check failed for " + check.table + "." + field + ": PostgreSQL " + sourceValue + ", MySQL " + targetValue);
+      }
+    }
+    verified.push(check.table);
+  }
+  return verified;
+}
+
 async function runImport({
   sourceUrl = process.env.SOURCE_DATABASE_URL,
   mysqlUrl = process.env.MYSQL_DATABASE_URL,
@@ -395,6 +445,7 @@ async function runImport({
     }
 
     await validateForeignKeys(target, selectedSet);
+    const financialTotalsVerified = await validateCriticalFinancialTotals(source, target, selectedSet);
     for (const plan of plans) {
       const after = await countTargetRows(target, plan.table);
       if (after !== plan.sourceCount) {
@@ -406,6 +457,7 @@ async function runImport({
     await target.commit();
     targetTransaction = false;
     summary.tables = plans.map(plan => ({ table: plan.table, rowsImported: plan.sourceCount.toString() }));
+    summary.financialTotalsVerified = financialTotalsVerified;
     summary.applied = true;
     return summary;
   } catch (error) {
@@ -448,5 +500,6 @@ module.exports = {
   convertValue,
   preflightSourceDuplicates,
   preflightSourceLengthLimits,
+  validateCriticalFinancialTotals,
   runImport
 };
