@@ -48,7 +48,7 @@ function registerMysqlProfileRealAdsRoutes(app, { pool, requireAuth, requireAdmi
     if (!parsed.success) return res.status(400).json({ error: "Enter a valid Facebook video link and a budget between ৳100 and ৳100,000." });
     let video;
     try { video = new URL(parsed.data.videoUrl); } catch { return res.status(400).json({ error: "Enter a valid Facebook video link." }); }
-    const host = video.hostname.toLowerCase().replace(/^www\\./, "");
+    const host = video.hostname.toLowerCase().replace(/^www[.]/, "");
     if (!["facebook.com", "m.facebook.com", "fb.watch", "web.facebook.com"].includes(host)) {
       return res.status(400).json({ error: "Only Facebook video, Reel or post links are accepted." });
     }
