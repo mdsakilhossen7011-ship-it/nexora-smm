@@ -9,6 +9,16 @@ const { createServer } = require("node:http");
 
 const uri = process.env.MYSQL_TEST_URL;
 
+test("applied MySQL initial migration stays aligned with the reviewed schema draft", async () => {
+  const root = path.join(__dirname, "..", "database");
+  const [draft, migration] = await Promise.all([
+    fs.readFile(path.join(root, "schema.mysql.draft.sql"), "utf8"),
+    fs.readFile(path.join(root, "migrations/mysql/20261221_initial_schema.sql"), "utf8")
+  ]);
+  const normalize = sql => sql.replace(/^\\s*--.*$/gm, "").replace(/\\s+/g, " ").trim();
+  assert.equal(normalize(migration), normalize(draft));
+});
+
 test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
   skip: !uri ? "Set MYSQL_TEST_URL to a disposable MySQL 8 test database." : false,
   timeout: 60000
