@@ -68,6 +68,14 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       assert.ok(actual.has(table), "Missing expected table: " + table);
     }
 
+    const [defaultRows] = await connection.execute(
+      "SELECT TABLE_NAME,COLUMN_NAME,COLUMN_DEFAULT FROM information_schema.columns WHERE table_schema=DATABASE() AND ((table_name='site_settings' AND column_name='message') OR (table_name='audit_logs' AND column_name='details') OR (table_name='ff_reseller_webhook_events' AND column_name='payload'))"
+    );
+    const defaults = new Map(defaultRows.map(row => [row.TABLE_NAME + "." + row.COLUMN_NAME, row.COLUMN_DEFAULT]));
+    for (const key of ["site_settings.message", "audit_logs.details", "ff_reseller_webhook_events.payload"]) {
+      assert.notEqual(defaults.get(key), null, key + " must preserve the PostgreSQL default");
+    }
+
     const [generatedColumns] = await connection.execute(
       "SELECT COLUMN_NAME, EXTRA FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'money_requests' AND column_name = 'deposit_trx_key'"
     );
