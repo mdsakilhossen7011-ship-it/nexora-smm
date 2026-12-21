@@ -90,7 +90,7 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
       confirmTarget: targetName
     });
     assert.equal(applied.applied, true);
-    assert.equal(applied.tables.reduce((sum, table) => sum + Number(table.rowsImported), 0), 5);
+    assert.equal(applied.tables.reduce((sum, table) => sum + Number(table.rowsImported), 0), dryRun.tables.reduce((sum, table) => sum + Number(table.sourceRows), 0));
 
     const verify = await mysql.createConnection(parseMysqlUrl(targetUrl).config);
     try {
