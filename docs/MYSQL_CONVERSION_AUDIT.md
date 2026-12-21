@@ -79,7 +79,7 @@ This is a source-level inventory, not a claim that runtime migration is complete
 5. Keep Render/Neon production unchanged until all checks pass and the owner explicitly approves cutover.
 ## Updated integration verification — 2026-12-21
 
-- Latest CI run `50738265216` for commit `87194b3` passed: 228 tests, 0 failures, 0 skipped. It runs against disposable MySQL 8.4.
+- Latest CI run `50738369426` for commit `6686f65` passed: 228 tests, 0 failures, 0 skipped. It runs against disposable MySQL 8.4.
 - Real-MySQL coverage now includes empty-database schema bootstrap + repeatable startup migration + versioned migration runner idempotency; public endpoints; user registration/login/session/logout; wallet row lock, balance update and ledger insertion; deposit approval/duplicate protection; withdrawal reserve/rejection refund; SMMCoder order acceptance/idempotent replay/rejection refund; FF Reseller webhook HMAC/refund/replay protection; support attachment byte round-trip; admin read endpoints, money/payment/crypto settings writes, pending-order cancellation/refund idempotency, developer API key create/use/revoke, mocked Google sign-in identity/session, referral profile and growth-settings writes, maintenance blocking/admin bypass, and protected admin pages.
 - `test/mysql-route-coverage.test.js` checks all literal PostgreSQL `/api/` route declarations against the MySQL route modules and runtime, including generated announcement/notification paths.
 - This is still partial endpoint coverage. It does not certify every write path, live Google token verification/credential configuration, referral commission payout behavior, live supplier API connectivity, or the restored production dataset.
@@ -95,5 +95,5 @@ This is a source-level inventory, not a claim that runtime migration is complete
 - The MySQL runtime now has a startup guard that refuses PostgreSQL-only SQL syntax in its isolated MySQL modules; the corresponding test suite passed.
 - Schema integration now explicitly checks that every draft table uses InnoDB and that foreign-key and CHECK constraints are present and enforced by MySQL 8.4.
 - Runtime startup is gated on the versioned startup backfill migration being recorded; recurring support-message cleanup does not start before that migration gate passes.
-- New tests are still running for deterministic pool injection and the stricter startup/schema gates. Do not count those runs as passed until GitHub Actions reports success.
-- These improvements do not convert the remaining PostgreSQL queries in `server/index.js`, do not prove all route behaviors, and do not substitute for a Neon export and separate Jinix restore.
+- Deterministic pool injection, runtime migration-readiness gating, support cleanup scheduling, Google identity/session handling (tokeninfo stubbed), and referral-code signup/referrer statistics are included in the latest passing run.
+- The PostgreSQL `server/index.js` remains unchanged by design; the isolated MySQL runtime mounts the parallel MySQL route modules instead. The passing suite does not substitute for a verified Neon export and a separate Jinix restore/regression.
