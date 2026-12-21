@@ -418,7 +418,7 @@ async function runImport({
     throw error;
   } finally {
     if (sourceTransaction) {
-      try { await source.query("COMMIT"); } catch {}
+      try { await source.query("ROLLBACK"); } catch {}
     }
     try { await source.end(); } catch {}
     await target.end();
