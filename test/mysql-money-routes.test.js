@@ -6,7 +6,7 @@ const { registerMysqlMoneyRoutes } = require("../server/mysql-money-routes");
 
 function setup(pool) {
   const routes = new Map();
-  const app = { post(path, ...handlers) { routes.set(path, handlers); } };
+  const app = {\n    post(path, ...handlers) { routes.set("POST " + path, handlers); },\n    get(path, ...handlers) { routes.set("GET " + path, handlers); }\n  };
   const pass = (_req, _res, next) => next();
   registerMysqlMoneyRoutes(app, { pool, requireAuth: pass, requireAdmin: pass });
   return routes;
@@ -24,7 +24,7 @@ function response() {
 test("MySQL deposit route rejects fractional BDT mobile-wallet deposits before DB writes", async () => {
   const pool = { async query() { throw new Error("DB must not be called for invalid input"); } };
   const routes = setup(pool);
-  const handler = routes.get("/api/money-requests/deposit").at(-1);
+  const handler = routes.get("POST /api/money-requests/deposit").at(-1);
   const res = response();
   await handler({ body: {
     method: "bkash", amount: 100.5, trxId: "TXN-123456",
@@ -37,7 +37,7 @@ test("MySQL deposit route rejects fractional BDT mobile-wallet deposits before D
 test("MySQL withdrawal route validates payout method and Bangladesh mobile number", async () => {
   const pool = { async query() { throw new Error("DB must not be called for invalid input"); } };
   const routes = setup(pool);
-  const handler = routes.get("/api/money-requests/withdraw").at(-1);
+  const handler = routes.get("POST /api/money-requests/withdraw").at(-1);
   const res = response();
   await handler({ body: {
     method: "bitcoin", amount: 100, accountNumber: "not-a-number"
