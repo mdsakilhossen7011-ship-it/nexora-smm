@@ -265,7 +265,6 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
           "/api/admin/money-requests",
           "/api/admin/activity",
           "/api/admin/real-ads/orders",
-          "/api/admin/smmcoder/status",
           "/api/admin/growth",
           "/api/admin/maintenance",
           "/api/admin/currency",
