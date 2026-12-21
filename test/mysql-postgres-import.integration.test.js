@@ -9,8 +9,7 @@ const { createServer } = require("node:http");
 const { Client } = require("pg");
 const mysql = require("mysql2/promise");
 const { parseMysqlUrl, runImport } = require("../scripts/mysql-import-postgres");
-const { createMysqlApp } = require("../server/mysql-runtime");
-const { createMysqlAdapter } = require("../server/mysql-adapter");
+const { createMysqlRuntime } = require("../server/mysql-runtime");
 const { run: runMysqlMigrations } = require("../scripts/mysql-migrate");
 
 test("PostgreSQL export imports users, support binary, JSONB, and foreign keys into MySQL", {
@@ -186,19 +185,21 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
 
       assert.deepEqual(applied.financialTotalsVerified, ["wallet_accounts","commission_accounts","wallet_ledger","orders","money_requests","services","support_attachments"]);
 
-      const importedPool = createMysqlAdapter(mysql, { uri: targetUrl });
-      const app = createMysqlApp({
-        pool: importedPool,
+      const runtime = createMysqlRuntime({
         env: {
+          MYSQL_DATABASE_URL: targetUrl,
           NODE_ENV: "test",
           SESSION_SECRET: "postgres-import-session-secret-at-least-32-characters",
           APP_ORIGIN: "http://localhost"
         },
         logger: { error() {}, info() {}, warn() {} }
       });
-      const appServer = createServer(app);
+      await runtime.startBackgroundJobs();
+      const appServer = createServer(runtime.app);
       await new Promise(resolve => appServer.listen(0, "127.0.0.1", resolve));
       try {
+        const timezone = await runtime.pool.query("SELECT @@session.time_zone AS time_zone");
+        assert.equal(timezone.rows[0].time_zone, "+00:00", "MySQL runtime connections should use UTC");
         const meResponse = await fetch("http://127.0.0.1:" + appServer.address().port + "/api/me", {
           headers: { Cookie: "nexora_session=" + sessionToken }
         });
@@ -208,7 +209,7 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
         assert.equal(meBody.user.email, email);
       } finally {
         await new Promise(resolve => appServer.close(resolve));
-        await importedPool.end();
+        await runtime.close();
       }
 
       const [currencyRows] = await verify.query("SELECT usd_to_bdt_rate FROM platform_currency_settings WHERE id=TRUE");
