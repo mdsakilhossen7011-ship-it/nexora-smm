@@ -61,7 +61,7 @@ Only after the source export is available and the target is a dedicated migratio
 npm run db:mysql:import -- --apply --replace-target --confirm-target=YOUR_DATABASE_NAME
 ```
 
-This replaces PostgreSQL application-table contents in the named target database, preserves `schema_migrations` and MySQL-only operational tables, copies rows in batches, checks table/column parity, row counts, foreign-key relationships, and critical financial totals (wallets, commissions, ledger, orders, money requests, service pricing, attachment bytes, and the USD/BDT platform rate, imported-session login, UTC database time zone, and preservation of MySQL-only target tables), and rolls back on failure. The importer has passed a PostgreSQL 16 → MySQL 8.4 fixture covering all 25 source tables; 238 CI tests pass, including authentication with a session imported from PostgreSQL and preservation of MySQL-only operational tables. It has **not** yet been run against the live Neon database or Jinix.
+This replaces PostgreSQL application-table contents in the named target database, preserves `schema_migrations` and MySQL-only operational tables, copies rows in batches, and rolls back on failure. It checks table/column parity, row counts, foreign keys, and critical totals for wallets, commissions, ledger, orders, money requests, service pricing, attachment bytes, and the USD/BDT rate. It also verifies imported-session login and UTC database time. The PostgreSQL 16 → MySQL 8.4 fixture covers all 25 source tables; 238 CI tests pass. This has **not** yet been run against the live Neon database or Jinix.
 
 ## Start command
 
@@ -78,6 +78,7 @@ Do not use `npm start` for the MySQL project: that remains the original PostgreS
 ## Cutover safety
 
 - Keep Render/Neon production running until a verified PostgreSQL export has been restored and all account, balance, order, deposit, withdrawal, support, admin, Google sign-in, and supplier checks pass.
+- Before Google sign-in cutover, add the final Jinix HTTPS origin to the existing Google OAuth client's authorized JavaScript origins; keep the Render origin until the new origin is verified.
 - Take and verify a source ZIP, environment/API configuration backup, and PostgreSQL dump before any cutover.
 - Confirm the Jinix database server version. The current CI target is MySQL 8.4; do not assume MariaDB compatibility.
 - Do not point this runtime at production data until the restore/preflight plan is approved.
