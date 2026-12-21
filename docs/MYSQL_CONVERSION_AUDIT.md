@@ -119,8 +119,8 @@ This is a source-level inventory, not a claim that runtime migration is complete
 - Therefore no real user data has been copied and no production cutover has been attempted. Render/Neon production remains untouched.
 ## Full-schema import and financial-total verification — 2026-12-21
 
-- Latest PostgreSQL 16 → MySQL 8.4 fixture run `50741043760` passed: 235 tests, 0 failures, 0 skipped.
+- Latest PostgreSQL 16 → MySQL 8.4 fixture run `50741194151` passed: 235 tests, 0 failures, 0 skipped.
 - The importer fixture now replays the PostgreSQL baseline schema, both PostgreSQL migrations, and the exact startup DDL/seed statements extracted from `server/index.js`; it checks all 25 PostgreSQL source tables and their columns against the MySQL target while retaining MySQL-only operational tables.
-- After copying, the importer compares critical aggregate totals between source and target for wallet BDT/USD balances and spending, commission balances, wallet-ledger amounts, order charges, deposit/withdrawal amounts, service price/cost totals, and support attachment byte totals. The fixture verifies those checks with non-zero sample financial rows and a binary attachment.
+- After copying, the importer compares critical aggregate totals between source and target for wallet BDT/USD balances and spending, commission balances, wallet-ledger amounts, order charges, deposit/withdrawal amounts, service price/cost totals, support attachment byte totals, and the USD/BDT platform conversion rate. The fixture verifies those checks with non-zero sample financial rows and a binary attachment.
 - The fixture also verifies user/password/referral fields, JSONB audit details, foreign-key integrity, row counts, and that the MySQL `schema_migrations` ledger remains intact.
 - Production Neon remains blocked by HTTP 402 quota exceeded; no production export or Jinix import has been performed.
