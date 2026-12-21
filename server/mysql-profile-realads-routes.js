@@ -12,33 +12,6 @@ function registerMysqlProfileRealAdsRoutes(app, { pool, requireAuth, requireAdmi
     throw new TypeError("MySQL profile and Real Ads routes require app, pool, requireAuth and requireAdmin.");
   }
 
-  app.get("/api/me", requireAuth, asyncRoute(async (req, res) => {
-    const result = await pool.query(
-      "SELECT u.id,u.full_name,u.username,u.email,u.phone,u.role,u.created_at,w.balance_minor,w.total_spent_minor,w.balance_usd_minor,w.total_spent_usd_minor,COALESCE(p.migration_state,'not_prepared') AS currency_migration_state,COALESCE(p.usd_to_bdt_rate,128) AS usd_to_bdt_rate,(SELECT COUNT(*) FROM orders o WHERE o.user_id=u.id AND o.status='completed') AS completed_orders FROM users u JOIN wallet_accounts w ON w.user_id=u.id LEFT JOIN platform_currency_settings p ON p.id=TRUE WHERE u.id=? LIMIT 1",
-      [req.user.id]
-    );
-    if (!result.rowCount) return res.status(404).json({ error: "Account not found." });
-    return res.set("Cache-Control", "no-store").json({ user: result.rows[0] });
-  }));
-
-  app.patch("/api/me", requireAuth, asyncRoute(async (req, res) => {
-    const parsed = z.object({
-      fullName: z.string().trim().min(2).max(120),
-      phone: z.string().trim().max(32).optional().default("")
-    }).safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: "Enter a valid name and phone number." });
-    const result = await pool.query(
-      "UPDATE users SET full_name=?,phone=? WHERE id=?",
-      [parsed.data.fullName, parsed.data.phone || null, req.user.id]
-    );
-    if (!result.rowCount) return res.status(404).json({ error: "Account not found." });
-    const updated = await pool.query(
-      "SELECT id,full_name,username,email,phone,role,created_at FROM users WHERE id=? LIMIT 1",
-      [req.user.id]
-    );
-    return res.json({ user: updated.rows[0] });
-  }));
-
   app.post("/api/real-ads/orders", requireAuth, asyncRoute(async (req, res) => {
     const parsed = z.object({
       videoUrl: z.string().trim().url().max(500),
