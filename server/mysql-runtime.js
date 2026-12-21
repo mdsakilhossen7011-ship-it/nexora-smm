@@ -223,11 +223,11 @@ async function cleanupExpiredSupportMessages(pool) {
   return result.rowCount;
 }
 
-function createMysqlRuntime({ env = process.env, logger = console, pool: providedPool = null } = {}) {
+function createMysqlRuntime({ env = process.env, logger = console, pool: providedPool = null, routeDependencies = {} } = {}) {
   const uri = env.MYSQL_DATABASE_URL || env.MYSQL_URL;
   if (!providedPool && !uri) throw new Error("MYSQL_DATABASE_URL is required; PostgreSQL DATABASE_URL is not used by this runtime.");
   const pool = providedPool || createMysqlAdapter(mysql, { uri, connectionLimit: env.MYSQL_CONNECTION_LIMIT || 5, sessionTimeZone: "+00:00", onConnectionError: error => logger.error("Failed to initialize MySQL session time zone:", error) });
-  const app = createMysqlApp({ pool, env, logger });
+  const app = createMysqlApp({ pool, env, logger, routeDependencies });
   let cleanupTimer = null;
   async function startBackgroundJobs() {
     if (cleanupTimer) return;
