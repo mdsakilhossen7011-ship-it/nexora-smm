@@ -283,6 +283,7 @@ CREATE TABLE IF NOT EXISTS user_api_keys (
   last_used_at DATETIME(3),
   revoked_at DATETIME(3),
   INDEX user_api_keys_user_active_idx(user_id, created_at),
+  INDEX user_api_keys_active_lookup_idx(user_id, revoked_at, created_at DESC),
   CONSTRAINT user_api_keys_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
