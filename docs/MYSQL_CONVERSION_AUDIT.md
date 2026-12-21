@@ -97,3 +97,8 @@ This is a source-level inventory, not a claim that runtime migration is complete
 - Runtime startup is gated on the versioned startup backfill migration being recorded; recurring support-message cleanup does not start before that migration gate passes.
 - Deterministic pool injection, runtime migration-readiness gating, support cleanup scheduling, Google identity/session handling (tokeninfo stubbed), and referral-code signup/referrer statistics are included in the latest passing run.
 - The PostgreSQL `server/index.js` remains unchanged by design; the isolated MySQL runtime mounts the parallel MySQL route modules instead. The passing suite does not substitute for a verified Neon export and a separate Jinix restore/regression.
+## PostgreSQL → MySQL data-import verification — 2026-12-21
+
+- The guarded importer in `scripts/mysql-import-postgres.js` defaults to dry-run, requires explicit `--apply --replace-target --confirm-target=...` for writes, preserves `schema_migrations`, uses a read-only repeatable-read PostgreSQL snapshot, copies in batches, and checks source/target table+column parity, duplicate risks, bounded token-hash lengths, row counts and foreign-key relationships.
+- PostgreSQL 16 → MySQL 8.4 CI integration passed for commit `83caad3`: 235 tests passed, 0 failed. The integration created a disposable PostgreSQL schema and a disposable MySQL database, exercised dry-run and apply, then verified user credentials/referral code, support attachment bytes, JSONB audit details, foreign keys and preservation of the migration ledger.
+- This proves the import path on fixtures only. It is not a live Neon export/import, not a Jinix-hosted database test, and not proof that every real production row has been restored.
