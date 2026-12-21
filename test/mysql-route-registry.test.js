@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { registerMysqlRoutes, assertMysqlRouteDependencies, MYSQL_ROUTE_MODULES } = require("../server/mysql-route-registry");
+const { registerMysqlRoutes, assertMysqlRouteDependencies, createMysqlRouteContext, MYSQL_ROUTE_MODULES } = require("../server/mysql-route-registry");
 const { createRequireAdmin } = require("../server/mysql-auth");
 
 test("MySQL route registry exposes the complete isolated route-module set", () => {
@@ -58,4 +58,38 @@ test("MySQL route registry accepts the complete explicit FF helper set", () => {
     ffProviderStatus: helper,
     createFFWebhookToken: helper
   }));
+});
+
+test("MySQL route context resolves authentication, supplier, and rate-limit defaults", () => {
+  const request = async () => ({ message: "Player" });
+  const context = createMysqlRouteContext({ pool: { query: async () => ({ rows: [], rowCount: 0 }) }, ffResellerRequest: request });
+  assert.equal(typeof context.z.object, "function");
+  assert.equal(typeof context.bcrypt.hash, "function");
+  assert.equal(typeof context.newToken(), "string");
+  assert.match(context.hashToken("session"), /^[a-f0-9]{64}$/);
+  assert.equal(typeof context.cookieOptions, "object");
+  assert.equal(typeof context.smmCoderRequest, "function");
+  assert.equal(typeof context.ffResellerRequest, "function");
+  assert.equal(typeof context.checkFFResellerUid, "function");
+  assert.equal(typeof context.ffProviderStatus, "function");
+  assert.equal(typeof context.createFFWebhookToken, "function");
+  assert.equal(typeof context.webhookToken, "function");
+  assert.equal(typeof context.categoryFor, "function");
+  assert.equal(typeof context.serviceKindFor, "function");
+  assert.equal(typeof context.selectBalancedServices, "function");
+  assert.equal(typeof context.rateLimit, "function");
+  assert.equal(typeof context.rateLimiter, "function");
+  assert.equal(typeof context.apiRateLimiter, "function");
+});
+
+test("MySQL route context binds UID checks to the configured FF supplier client", async () => {
+  let requestedPath = "";
+  const context = createMysqlRouteContext({
+    ffResellerRequest: async path => {
+      requestedPath = path;
+      return { message: "Bound supplier player" };
+    }
+  });
+  assert.equal(await context.checkFFResellerUid("12345678"), "Bound supplier player");
+  assert.equal(requestedPath, "/api/checkuid?uid=12345678");
 });
