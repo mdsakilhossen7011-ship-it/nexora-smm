@@ -369,10 +369,12 @@ async function runImport({
         : " ORDER BY ctid";
       let offset = 0;
       let copied = 0n;
+      // Binary support attachments can be large; move them one row per INSERT to stay under packet limits.
+      const tableBatchSize = plan.table === "support_attachments" ? 1 : batchSize;
       while (true) {
         const result = await source.query(
           "SELECT " + pgColumns + " FROM public." + quotePostgres(plan.table) + orderBy + " LIMIT $1 OFFSET $2",
-          [batchSize, offset]
+          [tableBatchSize, offset]
         );
         if (!result.rows.length) break;
         const placeholders = result.rows.map(() => "(" + columnNames.map(() => "?").join(",") + ")").join(",");
