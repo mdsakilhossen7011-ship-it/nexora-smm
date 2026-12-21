@@ -7,7 +7,7 @@ const path = require("node:path");
 
 function declaredTables(sql) {
   return [...sql.matchAll(
-    /CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(?:public\\.)?["`]?([a-zA-Z0-9_]+)["`]?\\s*\\(/gi
+    /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?["`]?([a-zA-Z0-9_]+)["`]?\s*\(/gi
   )].map(match => match[1]);
 }
 
