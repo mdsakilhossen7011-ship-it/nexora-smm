@@ -12,6 +12,7 @@ test("MySQL route registry exposes the complete isolated route-module set", () =
   assert.ok(MYSQL_ROUTE_MODULES.includes("registerMysqlFFWebhookRoute"));
   assert.ok(MYSQL_ROUTE_MODULES.includes("registerMysqlSupportRoutes"));
   assert.ok(MYSQL_ROUTE_MODULES.includes("registerMysqlAdminOrderActionRoutes"));
+  assert.ok(MYSQL_ROUTE_MODULES.includes("registerMysqlAdminCurrencyPreviewRoute"));
   assert.equal(new Set(MYSQL_ROUTE_MODULES).size, MYSQL_ROUTE_MODULES.length);
 });
 
