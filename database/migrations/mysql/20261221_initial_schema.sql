@@ -388,6 +388,31 @@ CREATE TABLE IF NOT EXISTS currency_conversion_batches (
   CONSTRAINT currency_batches_creator_fk FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+
+-- Legacy supplier import batches retained for complete PostgreSQL table parity.
+-- PostgreSQL uuid[] is represented as a JSON array in MariaDB.
+CREATE TABLE IF NOT EXISTS smmexo_import_batches (
+  id CHAR(36) PRIMARY KEY,
+  category VARCHAR(20) NOT NULL,
+  service_ids JSON NOT NULL,
+  created_by CHAR(36),
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX smmexo_import_batches_category_date_idx(category, created_at DESC),
+  CONSTRAINT smmexo_import_batches_category_chk CHECK(category IN ('facebook','instagram','tiktok','youtube','telegram')),
+  CONSTRAINT smmexo_import_batches_creator_fk FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Short-lived support upload reservations must survive the database move too.
+CREATE TABLE IF NOT EXISTS support_upload_intents (
+  id CHAR(36) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL,
+  public_id VARCHAR(255) NOT NULL UNIQUE,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  expires_at DATETIME(3) NOT NULL,
+  INDEX support_upload_intents_user_expiry_idx(user_id, expires_at),
+  CONSTRAINT support_upload_intents_user_fk FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Preserve the singleton defaults created by the PostgreSQL startup chain.
 -- INSERT IGNORE is intentional: rerunning schema setup must not overwrite admin settings.
 INSERT IGNORE INTO referral_settings (id,commission_percent,enabled)
