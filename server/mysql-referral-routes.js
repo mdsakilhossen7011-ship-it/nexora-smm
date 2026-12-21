@@ -49,18 +49,30 @@ function registerMysqlReferralRoutes(app, {
     if (typeof rate !== "number" || !Number.isFinite(rate) || rate < 0 || rate > 50 || typeof body.enabled !== "boolean") {
       return res.status(400).json({ error: "Commission rate must be between 0 and 50 percent." });
     }
-    await pool.query(
-      "INSERT INTO referral_settings(id,commission_percent,enabled,updated_at) VALUES(TRUE,?,?,CURRENT_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE commission_percent=VALUES(commission_percent),enabled=VALUES(enabled),updated_at=CURRENT_TIMESTAMP(3)",
-      [rate, body.enabled]
-    );
-    const result = await pool.query(
-      "SELECT commission_percent,enabled,updated_at FROM referral_settings WHERE id=TRUE"
-    );
-    await pool.query(
-      "INSERT INTO audit_logs(id,actor_id,action,entity_type,details) VALUES(?,?,?,?,?)",
-      [randomUUID(), req.user.id, "referral_settings_updated", "referral_settings", JSON.stringify({ commissionPercent: rate, enabled: body.enabled })]
-    );
-    return res.json({ settings: result.rows[0] });
+    // Keep the setting change and its audit record atomic. A failed audit
+    // insert must never leave an unaudited commission-rate change committed.
+    const client = await pool.connect();
+    try {
+      await client.begin();
+      await client.query(
+        "INSERT INTO referral_settings(id,commission_percent,enabled,updated_at) VALUES(TRUE,?,?,CURRENT_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE commission_percent=VALUES(commission_percent),enabled=VALUES(enabled),updated_at=CURRENT_TIMESTAMP(3)",
+        [rate, body.enabled]
+      );
+      const result = await client.query(
+        "SELECT commission_percent,enabled,updated_at FROM referral_settings WHERE id=TRUE"
+      );
+      await client.query(
+        "INSERT INTO audit_logs(id,actor_id,action,entity_type,details) VALUES(?,?,?,?,?)",
+        [randomUUID(), req.user.id, "referral_settings_updated", "referral_settings", JSON.stringify({ commissionPercent: rate, enabled: body.enabled })]
+      );
+      await client.commit();
+      return res.json({ settings: result.rows[0] });
+    } catch (error) {
+      try { await client.rollback(); } catch {}
+      throw error;
+    } finally {
+      client.release();
+    }
   }));
 
   return { routesRegistered: true };
