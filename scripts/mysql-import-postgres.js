@@ -130,7 +130,7 @@ async function getTargetColumns(target, table) {
     "SELECT COLUMN_NAME,DATA_TYPE,EXTRA,GENERATION_EXPRESSION,ORDINAL_POSITION FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY ORDINAL_POSITION",
     [table]
   );
-  return rows.filter(row => !/GENERATED/i.test(row.EXTRA || "") && !row.GENERATION_EXPRESSION);
+  return rows.filter(row => !/(?:VIRTUAL|STORED)\\s+GENERATED/i.test(row.EXTRA || "") && !row.GENERATION_EXPRESSION);
 }
 
 async function getPrimaryKeyColumns(source, table) {
