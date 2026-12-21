@@ -3,6 +3,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { registerMysqlProfileRealAdsRoutes } = require("../server/mysql-profile-realads-routes");
+const { registerMysqlAuthRoutes } = require("../server/mysql-auth-routes");
+const { z } = require("zod");
 
 function setup(pool) {
   const routes = new Map();
@@ -12,7 +14,17 @@ function setup(pool) {
     patch(path, ...handlers) { routes.set("PATCH " + path, handlers); }
   };
   const pass = (_req, _res, next) => next();
-  registerMysqlProfileRealAdsRoutes(app, { pool, requireAuth: pass, requireAdmin: pass });
+  const testPool = { ...pool, connect: pool.connect || (async () => { throw new Error("Unexpected database connection"); }) };
+  registerMysqlAuthRoutes(app, {
+    pool: testPool,
+    z,
+    bcrypt: {},
+    newToken: () => "test-session-token",
+    hashToken: token => token,
+    cookieOptions: {},
+    auth: { createRequireAuth: () => pass, extractSessionToken: () => null }
+  });
+  registerMysqlProfileRealAdsRoutes(app, { pool: testPool, requireAuth: pass, requireAdmin: pass });
   return routes;
 }
 function response() {
