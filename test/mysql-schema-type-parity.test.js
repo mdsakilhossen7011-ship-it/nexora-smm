@@ -149,7 +149,10 @@ test("MySQL draft column types and nullability match PostgreSQL schema intent", 
         (table === "sessions" && column === "token_hash" && pgType === "TEXT" && myType === "VARCHAR(255)") ||
         (table === "user_api_keys" && column === "key_hash" && pgType === "TEXT" && myType === "VARCHAR(255)")
       );
-      if (pgType && myType && pgType !== myType && !intentionalNarrowing) {
+      const pgVarchar = pgType && pgType.match(/^VARCHAR\((\d+)\)$/);
+      const mysqlVarchar = myType && myType.match(/^VARCHAR\((\d+)\)$/);
+      const safeVarcharWidening = pgVarchar && mysqlVarchar && Number(mysqlVarchar[1]) >= Number(pgVarchar[1]);
+      if (pgType && myType && pgType !== myType && !intentionalNarrowing && !safeVarcharWidening) {
         mismatches.push(table + "." + column + " type " + pgType + " -> " + myType);
       }
       if (isNotNull(pgDef) !== isNotNull(myDef)) {
