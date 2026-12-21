@@ -75,7 +75,7 @@ Use this command in Jinix/PM2:
 npm run start:mysql
 ```
 
-The runtime refuses to listen unless the startup backfill migration is recorded. It then starts the expired-support-message cleanup job.
+The runtime refuses to start background jobs unless both the initial schema migration and startup backfill are recorded. It then starts the expired-support-message cleanup job.
 
 Do not use `npm start` for the MySQL project: that remains the original PostgreSQL/Render entry point.
 
