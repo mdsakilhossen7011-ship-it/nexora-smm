@@ -240,7 +240,85 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         assert.equal(String(ledgerAfter.rows[0].amount_minor), "500");
         assert.equal(ledgerAfter.rows[0].entry_type, "admin_adjustment");
 
-        // Verify support attachment bytes survive a real MySQL LONGBLOB round-trip.
+        // Exercise deposit approval and withdrawal reservation/rejection against MySQL.
+        const { submitDeposit, submitWithdrawal, reviewMoneyRequest } = require("../server/mysql-money-service");
+        const trxId = "MYSQLTEST" + Date.now();
+        const deposit = await submitDeposit(runtimePool, {
+          userId: registered.user.id,
+          method: "bkash",
+          amountMinor: "1000",
+          trxId,
+          accountNumber: "01700000000",
+          minimumDepositMinor: "100",
+          maximumDepositMinor: "5000000"
+        });
+        let balance = await runtimePool.query(
+          "SELECT balance_minor FROM wallet_accounts WHERE user_id=?",
+          [registered.user.id]
+        );
+        assert.equal(String(balance.rows[0].balance_minor), "500", "pending deposit must not credit wallet");
+        await assert.rejects(
+          submitDeposit(runtimePool, {
+            userId: registered.user.id,
+            method: "bkash",
+            amountMinor: "1000",
+            trxId,
+            accountNumber: "01700000000",
+            minimumDepositMinor: "100",
+            maximumDepositMinor: "5000000"
+          }),
+          error => error.code === "DUPLICATE_DEPOSIT_TRANSACTION" || error.code === "ER_DUP_ENTRY"
+        );
+        await reviewMoneyRequest(runtimePool, {
+          requestId: deposit.id,
+          decision: "approved",
+          reviewedBy: registered.user.id,
+          note: "Disposable MySQL integration approval"
+        });
+        balance = await runtimePool.query(
+          "SELECT balance_minor FROM wallet_accounts WHERE user_id=?",
+          [registered.user.id]
+        );
+        assert.equal(String(balance.rows[0].balance_minor), "1500", "approved deposit should credit exactly once");
+
+        await runtimePool.query(
+          "UPDATE commission_accounts SET balance_minor=1000 WHERE user_id=?",
+          [registered.user.id]
+        );
+        const withdrawal = await submitWithdrawal(runtimePool, {
+          userId: registered.user.id,
+          method: "bkash",
+          amountMinor: "400",
+          accountNumber: "01700000000",
+          minimumWithdrawalMinor: "100"
+        });
+        let commission = await runtimePool.query(
+          "SELECT balance_minor FROM commission_accounts WHERE user_id=?",
+          [registered.user.id]
+        );
+        assert.equal(String(commission.rows[0].balance_minor), "600", "withdrawal should reserve commission balance");
+        await reviewMoneyRequest(runtimePool, {
+          requestId: withdrawal.id,
+          decision: "rejected",
+          reviewedBy: registered.user.id,
+          note: "Disposable MySQL integration rejection"
+        });
+        commission = await runtimePool.query(
+          "SELECT balance_minor FROM commission_accounts WHERE user_id=?",
+          [registered.user.id]
+        );
+        assert.equal(String(commission.rows[0].balance_minor), "1000", "rejected withdrawal should restore reserved commission");
+        await assert.rejects(
+          reviewMoneyRequest(runtimePool, {
+            requestId: withdrawal.id,
+            decision: "rejected",
+            reviewedBy: registered.user.id,
+            note: "Duplicate review must not apply twice"
+          }),
+          error => error.code === "MONEY_REQUEST_NOT_FOUND"
+        );
+
+                // Verify support attachment bytes survive a real MySQL LONGBLOB round-trip.
         const ticketId = require("node:crypto").randomUUID();
         const messageId = require("node:crypto").randomUUID();
         const attachmentId = require("node:crypto").randomUUID();
