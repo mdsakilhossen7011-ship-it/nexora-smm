@@ -87,8 +87,10 @@ async function registerUser(client, userInput, tokenHash, now = new Date()) {
     error.code = "INVALID_REFERRAL_CODE";
     throw error;
   }
+  const { referralCode, referralCodeNew, ...profile } = userInput;
   const user = await insertUserReturning(client, {
-    ...userInput,
+    ...profile,
+    referralCode: referralCodeNew,
     referredBy: referrer?.id || null
   });
   await initializeUserFinancialAccounts(client, user.id);
