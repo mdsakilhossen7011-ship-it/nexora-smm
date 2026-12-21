@@ -80,6 +80,11 @@ function registerMysqlRoutes(app, dependencies = {}) {
     checkFFResellerUid: dependencies.checkFFResellerUid,
     ffProviderStatus: dependencies.ffProviderStatus || ffProvider.ffProviderStatus,
     createFFWebhookToken: dependencies.createFFWebhookToken || ffProvider.createFFWebhookToken,
+    webhookToken: dependencies.webhookToken || dependencies.createFFWebhookToken || ffProvider.createFFWebhookToken,
+    categoryFor: dependencies.categoryFor || smmCoder.categoryFor,
+    serviceKindFor: dependencies.serviceKindFor || smmCoder.serviceKindFor,
+    selectBalancedServices: dependencies.selectBalancedServices || smmCoder.selectBalancedServices,
+    apiKey: dependencies.apiKey || process.env.SMM_PROVIDER_API_KEY,
     rateLimit: dependencies.rateLimit || expressRateLimit,
     rateLimiter: dependencies.rateLimiter || expressRateLimit({
       windowMs: 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false,
