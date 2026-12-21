@@ -11,7 +11,10 @@ Set these in the Jinix Node.js project environment:
 - `APP_ORIGIN`: the exact public HTTPS origin for NEXORA.
 - `GOOGLE_CLIENT_ID`: the existing Google OAuth web client ID.
 - `SMM_PROVIDER_API_KEY`: the existing SMMCoder API key.
+- `SMM_PROVIDER_BASE_URL`: optional; defaults to `https://smmcoder.com/api/v2`.
 - `FF_RESELLER_API_KEY`: the existing FF Reseller secret used by the provider integration.
+- `MYSQL_CONNECTION_LIMIT`: optional; defaults to `5`.
+- `SESSION_COOKIE_SECURE`: optional; production cookies are secure automatically when `NODE_ENV=production`.
 - `NODE_ENV=production`.
 - `PORT`: use the port assigned by Jinix; do not hardcode a public port.
 
