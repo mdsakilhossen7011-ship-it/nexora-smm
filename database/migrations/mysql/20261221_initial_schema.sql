@@ -388,7 +388,6 @@ CREATE TABLE IF NOT EXISTS currency_conversion_batches (
   CONSTRAINT currency_batches_creator_fk FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-
 -- Legacy supplier import batches retained for complete PostgreSQL table parity.
 -- PostgreSQL uuid[] is represented as a JSON array in MariaDB.
 CREATE TABLE IF NOT EXISTS smmexo_import_batches (
