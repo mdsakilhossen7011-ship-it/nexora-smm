@@ -126,7 +126,7 @@ function createMysqlAdapter(mysql, config) {
     flags: ["FOUND_ROWS"]
   });
   const sessionTimeZone = config.sessionTimeZone || "+00:00";
-  if (!/^[+-]\\d{2}:\\d{2}$/.test(sessionTimeZone)) {
+  if (!/^[+-]\d{2}:\d{2}$/.test(sessionTimeZone)) {
     throw new Error("MySQL sessionTimeZone must be a fixed UTC offset such as +00:00.");
   }
   if (typeof driverPool.on === "function") {
