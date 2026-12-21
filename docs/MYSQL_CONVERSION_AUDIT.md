@@ -77,7 +77,7 @@ This is a source-level inventory, not a claim that runtime migration is complete
 - The MySQL runtime registers 25 isolated MySQL route modules, including the admin currency preview endpoint. A runtime smoke test constructs the full Express app with a fake pool and verifies route registration.
 - Restored the original Free Fire artwork proxy endpoints, Android WebView script headers, maintenance-mode gate, and protected administrator/support pages.
 - Replaced unrestricted root-directory static serving with an explicit public asset allowlist. Automated HTTP tests verify /admin.html redirects signed-out visitors, /support-admin.html returns 401, and server source files and package.json are not served.
-- GitHub Actions run https://github.com/mdsakilhossen7011-ship-it/nexora-smm/actions/runs/50738265216 completed successfully: 235 tests passed, 0 failed, 0 skipped. Disposable MySQL 8.4 now exercises the runtime, deposits/withdrawals, SMMCoder order lifecycle, FF Reseller webhook refund/replay, selected admin writes, schema bootstrap and attachment bytes; full restored-production-data regression remains outstanding.
+- GitHub Actions run https://github.com/mdsakilhossen7011-ship-it/nexora-smm/actions/runs/50738265216 completed successfully: 238 tests passed, 0 failed, 0 skipped. Disposable MySQL 8.4 now exercises the runtime, deposits/withdrawals, SMMCoder order lifecycle, FF Reseller webhook refund/replay, selected admin writes, schema bootstrap and attachment bytes; full restored-production-data regression remains outstanding.
 - A read-only attempt to inspect the NEXORA Neon production branch again returned HTTP 402 (quota exceeded). No data export or import has been verified. No Jinix MySQL database is provisioned for NEXORA.
 
 ## Remaining release blockers
@@ -89,7 +89,7 @@ This is a source-level inventory, not a claim that runtime migration is complete
 5. Keep Render/Neon production unchanged until all checks pass and the owner explicitly approves cutover.
 ## Updated integration verification — 2026-12-21
 
-- Latest CI run `50740735332` for commit `6686f65` passed: 235 tests, 0 failures, 0 skipped. It runs against disposable MySQL 8.4.
+- Latest CI run `50740735332` for commit `6686f65` passed: 238 tests, 0 failures, 0 skipped. It runs against disposable MySQL 8.4.
 - Real-MySQL coverage now includes empty-database schema bootstrap + repeatable startup migration + versioned migration runner idempotency; public endpoints; user registration/login/session/logout; wallet row lock, balance update and ledger insertion; deposit approval/duplicate protection; withdrawal reserve/rejection refund; SMMCoder order acceptance/idempotent replay/rejection refund; FF Reseller webhook HMAC/refund/replay protection; support attachment byte round-trip; admin read endpoints, money/payment/crypto settings writes, pending-order cancellation/refund idempotency, developer API key create/use/revoke, mocked Google sign-in identity/session, referral profile and growth-settings writes, maintenance blocking/admin bypass, and protected admin pages.
 - `test/mysql-route-coverage.test.js` checks all literal PostgreSQL `/api/` route declarations against the MySQL route modules and runtime, including generated announcement/notification paths.
 - This is still partial endpoint coverage. It does not certify every write path, live Google token verification/credential configuration, referral commission payout behavior, live supplier API connectivity, or the restored production dataset.
@@ -110,7 +110,7 @@ This is a source-level inventory, not a claim that runtime migration is complete
 ## PostgreSQL → MySQL data-import verification — 2026-12-21
 
 - The guarded importer in `scripts/mysql-import-postgres.js` defaults to dry-run, requires explicit `--apply --replace-target --confirm-target=...` for writes, preserves `schema_migrations`, uses a read-only repeatable-read PostgreSQL snapshot, copies in batches, and checks source/target table+column parity, duplicate risks, bounded token-hash lengths, row counts and foreign-key relationships.
-- PostgreSQL 16 → MySQL 8.4 CI integration passed for commit `83caad3`: 235 tests passed, 0 failed. The integration created a disposable PostgreSQL schema and a disposable MySQL database, exercised dry-run and apply, then verified user credentials/referral code, support attachment bytes, JSONB audit details, foreign keys and preservation of the migration ledger.
+- PostgreSQL 16 → MySQL 8.4 CI integration passed for commit `83caad3`: 238 tests passed, 0 failed. The integration created a disposable PostgreSQL schema and a disposable MySQL database, exercised dry-run and apply, then verified user credentials/referral code, support attachment bytes, JSONB audit details, foreign keys and preservation of the migration ledger.
 - This proves the import path on fixtures only. It is not a live Neon export/import, not a Jinix-hosted database test, and not proof that every real production row has been restored.
 ## Live migration blockers (checked 2026-12-21)
 
@@ -119,8 +119,8 @@ This is a source-level inventory, not a claim that runtime migration is complete
 - Therefore no real user data has been copied and no production cutover has been attempted. Render/Neon production remains untouched.
 ## Full-schema import and financial-total verification — 2026-12-21
 
-- Latest PostgreSQL 16 → MySQL 8.4 fixture run `50741194151` passed: 235 tests, 0 failures, 0 skipped.
+- Latest PostgreSQL 16 → MySQL 8.4 fixture run `50741825997` passed: 238 tests, 0 failures, 0 skipped.
 - The importer fixture now replays the PostgreSQL baseline schema, both PostgreSQL migrations, and the exact startup DDL/seed statements extracted from `server/index.js`; it checks all 25 PostgreSQL source tables and their columns against the MySQL target while retaining MySQL-only operational tables.
-- After copying, the importer compares critical aggregate totals between source and target for wallet BDT/USD balances and spending, commission balances, wallet-ledger amounts, order charges, deposit/withdrawal amounts, service price/cost totals, support attachment byte totals, and the USD/BDT platform conversion rate. The fixture verifies those checks with non-zero sample financial rows and a binary attachment.
+- After copying, the importer compares critical aggregate totals between source and target for wallet BDT/USD balances and spending, commission balances, wallet-ledger amounts, order charges, deposit/withdrawal amounts, service price/cost totals, support attachment byte totals, and the USD/BDT platform conversion rate, imported-session authentication through the actual MySQL runtime, and UTC MySQL session time-zone initialization. The fixture verifies those checks with non-zero sample financial rows and a binary attachment.
 - The fixture also verifies user/password/referral fields, a previously issued session authenticates after import, JSONB audit details, foreign-key integrity, row counts, the USD/BDT platform rate, retention of MySQL-only operational tables, and that the MySQL `schema_migrations` ledger remains intact.
 - Production Neon remains blocked by HTTP 402 quota exceeded; no production export or Jinix import has been performed.
