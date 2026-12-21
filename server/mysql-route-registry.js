@@ -81,7 +81,7 @@ function registerMysqlRoutes(app, dependencies = {}) {
     },
     smmCoderRequest: dependencies.smmCoderRequest || smmCoder.request,
     ffResellerRequest: dependencies.ffResellerRequest || ffProvider.ffResellerRequest,
-    checkFFResellerUid: dependencies.checkFFResellerUid || ffProvider.checkFFResellerUid,
+    checkFFResellerUid: dependencies.checkFFResellerUid,
     ffProviderStatus: dependencies.ffProviderStatus || ffProvider.ffProviderStatus,
     createFFWebhookToken: dependencies.createFFWebhookToken || ffProvider.createFFWebhookToken,
     rateLimit: dependencies.rateLimit || expressRateLimit,
@@ -90,6 +90,9 @@ function registerMysqlRoutes(app, dependencies = {}) {
       message: { error: "Too many supplier webhook requests. Try again later." }
     })
   };
+  if (typeof context.checkFFResellerUid !== "function") {
+    context.checkFFResellerUid = uid => ffProvider.checkFFResellerUid(uid, context.ffResellerRequest);
+  }
   const registered = [];
 
   for (const [modulePath, exportName] of routeModules) {
