@@ -151,6 +151,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
     const { createMysqlApp } = require("../server/mysql-runtime");
     const runtimePool = createMysqlAdapter(mysql, { uri, connectionLimit: 2 });
     let smmCoderAddCalls = 0;
+    const runtimeErrors = [];
     const app = createMysqlApp({
       pool: runtimePool,
       env: {
@@ -158,7 +159,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         SESSION_SECRET: "nexora-real-mysql-test-session-secret-32-chars-minimum",
         APP_ORIGIN: "http://localhost"
       },
-      logger: { error() {} },
+      logger: { error: (...args) => runtimeErrors.push(args.map(value => value && (value.stack || value.message) || String(value)).join(" ")) },
       routeDependencies: {
         secret: "mysql-disposable-ff-webhook-secret",
         smmCoderRequest: async (action, payload) => {
@@ -427,7 +428,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ orderid: ffOrderId, status: "failed", content: "Disposable supplier failure" })
         });
-        assert.equal(failedWebhook.status, 200);
+        assert.equal(failedWebhook.status, 200, runtimeErrors.join("\n"));
         assert.equal((await failedWebhook.json()).status, "refunded");
         const webhookOrder = await runtimePool.query("SELECT status FROM orders WHERE id=?", [ffOrderId]);
         assert.equal(webhookOrder.rows[0].status, "refunded");
