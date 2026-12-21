@@ -5,9 +5,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { createServer } = require("node:http");
 const { Client } = require("pg");
 const mysql = require("mysql2/promise");
 const { parseMysqlUrl, runImport } = require("../scripts/mysql-import-postgres");
+const { createMysqlApp } = require("../server/mysql-runtime");
 const { run: runMysqlMigrations } = require("../scripts/mysql-migrate");
 
 test("PostgreSQL export imports users, support binary, JSONB, and foreign keys into MySQL", {
@@ -64,10 +66,16 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
     const moneyRequestId = crypto.randomUUID();
     const attachmentBytes = Buffer.from([0, 1, 2, 127, 128, 255, 10, 13]);
     const email = "postgres-import-" + Date.now() + "@example.invalid";
+    const sessionToken = crypto.randomBytes(32).toString("hex");
+    const sessionHash = crypto.createHash("sha256").update(sessionToken).digest("hex");
 
     await source.query(
       "INSERT INTO users (id,full_name,username,email,password_hash,role,status,referral_code) VALUES ($1,$2,$3,$4,$5,'user','active',$6)",
       [userId, "PostgreSQL Import User", "pgimport_" + Date.now().toString(36), email, "$2b$12$fixture-password-hash", "PGIMPORT" + Date.now().toString(36).toUpperCase()]
+    );
+    await source.query(
+      "INSERT INTO sessions (id,user_id,token_hash,expires_at) VALUES ($1,$2,$3,NOW()+INTERVAL '7 days')",
+      [crypto.randomUUID(), userId, sessionHash]
     );
     await source.query(
       "INSERT INTO support_tickets (id,user_id,subject,status) VALUES ($1,$2,$3,'open')",
@@ -176,6 +184,31 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
       assert.equal(financialRequest[0].status, "approved");
 
       assert.deepEqual(applied.financialTotalsVerified, ["wallet_accounts","commission_accounts","wallet_ledger","orders","money_requests","services","support_attachments"]);
+
+      const importedPool = mysql.createPool(parseMysqlUrl(targetUrl).config);
+      const app = createMysqlApp({
+        pool: importedPool,
+        env: {
+          NODE_ENV: "test",
+          SESSION_SECRET: "postgres-import-session-secret-at-least-32-characters",
+          APP_ORIGIN: "http://localhost"
+        },
+        logger: { error() {}, info() {}, warn() {} }
+      });
+      const appServer = createServer(app);
+      await new Promise(resolve => appServer.listen(0, "127.0.0.1", resolve));
+      try {
+        const meResponse = await fetch("http://127.0.0.1:" + appServer.address().port + "/api/me", {
+          headers: { Cookie: "nexora_session=" + sessionToken }
+        });
+        assert.equal(meResponse.status, 200, "an imported active session should still authenticate its user");
+        const meBody = await meResponse.json();
+        assert.equal(meBody.user.id, userId);
+        assert.equal(meBody.user.email, email);
+      } finally {
+        await new Promise(resolve => appServer.close(resolve));
+        await importedPool.end();
+      }
 
       const [currencyRows] = await verify.query("SELECT usd_to_bdt_rate FROM platform_currency_settings WHERE id=TRUE");
       assert.equal(currencyRows.length, 1);
