@@ -15,10 +15,10 @@ This is a static comparison of the PostgreSQL startup DDL in `server/index.js` w
 
 | Area | Current state | Required before import |
 |---|---|---|
-| Schema upgrade tracking | Draft contains standalone `ALTER TABLE ... ADD COLUMN` statements that are not rerunnable | Add ordered/versioned migrations and a schema-version ledger; never apply the draft blindly to an existing DB |
+| Schema upgrade tracking | Versioned migration runner and `schema_migrations` checksum ledger exist and are tested twice on disposable MySQL 8.4 | Convert the full reviewed schema into ordered upgrade-safe migrations before using an existing Jinix database |
 | Referral uniqueness | PostgreSQL uses a unique index on `upper(referral_code)`; MySQL draft relies on case-insensitive collation | Confirm Jinix collation and preflight case-insensitive duplicates |
 | Deposit transaction uniqueness | PostgreSQL partial unique index is modeled with a stored generated key | Check existing duplicate deposit transaction IDs on the export before import |
-| Support attachments | MySQL uses `LONGBLOB` | Add byte-for-byte binary round-trip test |
+| Support attachments | `LONGBLOB` byte-for-byte round-trip verified on disposable MySQL 8.4 | Still verify complete real-data export/import and attachment counts/hashes |
 | Legacy SMMEXO cleanup | Intentionally not included | Review service/order references before deciding whether historical rows should be changed |
 | Full runtime parity | Not complete | Compare every runtime table, column, index, constraint, default, and seed against the complete PostgreSQL startup chain |
 
