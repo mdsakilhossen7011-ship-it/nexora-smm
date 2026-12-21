@@ -140,7 +140,7 @@ test("MySQL runtime starts cleanup only after the startup migration is recorded"
     query: async sql => {
       calls.push(sql);
       if (/FROM schema_migrations/.test(sql)) {
-        return { rows: [{ version: "20261221_startup_data_backfill.sql" }], rowCount: 1 };
+        return { rows: [{ version: "20261221_initial_schema.sql" }, { version: "20261221_startup_data_backfill.sql" }], rowCount: 2 };
       }
       return { rows: [], rowCount: 0 };
     },
@@ -180,7 +180,7 @@ test("MySQL runtime starts recurring cleanup only after startup backfill is reco
     query: async sql => {
       statements.push(sql);
       if (/SELECT version FROM schema_migrations/i.test(sql)) {
-        return { rows: [{ version: "20261221_startup_data_backfill.sql" }], rowCount: 1 };
+        return { rows: [{ version: "20261221_initial_schema.sql" }, { version: "20261221_startup_data_backfill.sql" }], rowCount: 2 };
       }
       return { rows: [], rowCount: 0 };
     },
