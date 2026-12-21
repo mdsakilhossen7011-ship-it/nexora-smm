@@ -73,5 +73,5 @@ test("blocking a user removes their sessions and writes an audit record in one t
   assert.deepEqual(res.body, { ok: true, status: "blocked" });
   assert.ok(calls.some(x => typeof x === "object" && x.sql.startsWith("DELETE FROM sessions")));
   assert.ok(calls.some(x => typeof x === "object" && x.sql.startsWith("INSERT INTO audit_logs")));
-  assert.equal(calls.at(-3), "COMMIT");
+  assert.equal(calls.at(-2), "COMMIT");
 });
