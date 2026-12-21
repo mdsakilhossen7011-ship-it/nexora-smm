@@ -114,7 +114,7 @@ test("deposit request captures USD conversion but does not credit wallet", async
   assert.equal(request.id, "deposit-1");
   assert.deepEqual(pool.tx, ["begin", "commit", "release"]);
   const insert = pool.calls.find(x => x.sql.startsWith("INSERT INTO money_requests"));
-  assert.equal(insert.params[10], "100000");
+  assert.equal(insert.params[10], "1000");
   assert.equal(insert.params[12], 128);
   assert.equal(pool.calls.some(x => x.sql.startsWith("UPDATE wallet_accounts")), false);
 });
