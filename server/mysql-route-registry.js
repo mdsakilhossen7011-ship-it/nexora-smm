@@ -4,6 +4,8 @@
 // server/index.js intentionally does not import this registry: the dedicated
 // MySQL entry point must opt in explicitly after supplying its own pool and
 // authentication/supplier helpers.
+const { createRequireAdmin } = require("./mysql-auth");
+
 const routeModules = [
   ["./mysql-health-route", "registerMysqlHealthRoute"],
   ["./mysql-auth-routes", "registerMysqlAuthRoutes"],
@@ -38,10 +40,6 @@ function registerMysqlRoutes(app, dependencies = {}) {
   if (!dependencies.pool || typeof dependencies.pool.query !== "function") {
     throw new TypeError("MySQL route registry requires a MySQL adapter pool.");
   }
-  if (typeof dependencies.requireAdmin !== "function") {
-    throw new TypeError("MySQL route registry requires explicit admin middleware.");
-  }
-
   const context = { ...dependencies };
   const registered = [];
   for (const [modulePath, exportName] of routeModules) {
@@ -62,6 +60,9 @@ function registerMysqlRoutes(app, dependencies = {}) {
         throw new TypeError("MySQL auth route module did not provide requireAuth middleware.");
       }
       context.requireAuth = result.requireAuth;
+      if (typeof context.requireAdmin !== "function") {
+        context.requireAdmin = createRequireAdmin(context.requireAuth);
+      }
     }
     if (exportName === "registerMysqlOrderCreateRoutes") {
       if (!result || typeof result.createOrder !== "function") {
