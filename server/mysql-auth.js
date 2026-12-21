@@ -199,5 +199,10 @@ module.exports = {
   initializeUserFinancialAccounts,
   findLoginUser,
   findAuthenticatedUser,
+  registerUser,
+  googleSignIn,
+  createPasswordSession,
+  extractSessionToken,
+  createRequireAuth,
   deleteSession
 };
