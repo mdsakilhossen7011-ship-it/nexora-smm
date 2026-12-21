@@ -41,7 +41,7 @@ pg_restore --list nexora-postgres-backup.dump
 sha256sum nexora-postgres-backup.dump
 ```
 
-Keep the dump and checksum somewhere outside the Jinix database. Do not proceed if the dump command fails or the archive cannot be listed.
+Keep the dump and checksum somewhere outside the Jinix database. Do not proceed if the dump command fails or the archive cannot be listed. The importer also refuses write mode unless `--source-backup-verified` is explicitly supplied after this check.
 
 ## PostgreSQL data import
 
@@ -58,7 +58,7 @@ The default is dry-run. It checks source/target table and column parity, known c
 Only after the source export is available and the target is a dedicated migration database, the destructive replacement command is:
 
 ```bash
-npm run db:mysql:import -- --apply --replace-target --confirm-target=YOUR_DATABASE_NAME
+npm run db:mysql:import -- --apply --replace-target --source-backup-verified --confirm-target=YOUR_DATABASE_NAME
 ```
 
 This replaces PostgreSQL application-table contents in the named target database, preserves `schema_migrations` and MySQL-only operational tables, copies rows in batches, and rolls back on failure. It checks table/column parity, row counts, foreign keys, and critical totals for wallets, commissions, ledger, orders, money requests, service pricing, attachment bytes, and the USD/BDT rate. It also verifies imported-session login and UTC database time. The PostgreSQL 16 → MySQL 8.4 fixture covers all 25 source tables; 238 CI tests pass. This has **not** yet been run against the live Neon database or Jinix.
