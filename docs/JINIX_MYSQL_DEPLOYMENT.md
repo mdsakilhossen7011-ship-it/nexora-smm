@@ -58,7 +58,7 @@ Only after the source export is available and the target is a dedicated migratio
 npm run db:mysql:import -- --apply --replace-target --confirm-target=YOUR_DATABASE_NAME
 ```
 
-This replaces PostgreSQL application-table contents in the named target database, preserves `schema_migrations` and MySQL-only operational tables, copies rows in batches, checks table/column parity, row counts, foreign-key relationships, and critical financial totals (wallets, commissions, ledger, orders, money requests, service pricing, and attachment bytes), and rolls back on failure. The importer has passed a PostgreSQL 16 → MySQL 8.4 fixture covering all 25 source tables; it has **not** yet been run against the live Neon database or Jinix.
+This replaces PostgreSQL application-table contents in the named target database, preserves `schema_migrations` and MySQL-only operational tables, copies rows in batches, checks table/column parity, row counts, foreign-key relationships, and critical financial totals (wallets, commissions, ledger, orders, money requests, service pricing, attachment bytes, and the USD/BDT platform rate), and rolls back on failure. The importer has passed a PostgreSQL 16 → MySQL 8.4 fixture covering all 25 source tables; it has **not** yet been run against the live Neon database or Jinix.
 
 ## Start command
 
