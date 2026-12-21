@@ -33,15 +33,19 @@ The versioned migration runner creates the initial schema and applies the startu
 
 ## Backup before import
 
-Before using the importer, create and verify a separate PostgreSQL dump from the source. On Termux or another trusted machine with PostgreSQL client tools:
+Before using the importer, create and verify a separate PostgreSQL dump from the source. On Android Termux, first run `termux-setup-storage` once if Downloads storage is not linked, then:
 
 ```bash
-pg_dump --format=custom --no-owner --no-acl "$SOURCE_DATABASE_URL" -f nexora-postgres-backup.dump
-pg_restore --list nexora-postgres-backup.dump
-sha256sum nexora-postgres-backup.dump
+read -r -s -p "Neon connection URL: " SOURCE_DATABASE_URL
+printf '\\n'
+BACKUP="$HOME/storage/downloads/nexora-postgres-backup-$(date +%F).dump"
+pg_dump --format=custom --no-owner --no-acl "$SOURCE_DATABASE_URL" -f "$BACKUP" || exit 1
+pg_restore --list "$BACKUP" >/dev/null || exit 1
+sha256sum "$BACKUP"
+unset SOURCE_DATABASE_URL
 ```
 
-Keep the dump and checksum somewhere outside the Jinix database. Do not proceed if the dump command fails or the archive cannot be listed. The importer also refuses write mode unless `--source-backup-verified` is explicitly supplied after this check.
+Keep the dump and checksum somewhere outside the Jinix database, then upload the dump to the Jinix project before importing. Do not proceed if `pg_dump` fails or `pg_restore --list` cannot read the archive. The importer also refuses write mode unless `--source-backup-verified` is explicitly supplied after this check.
 
 ## PostgreSQL data import
 
