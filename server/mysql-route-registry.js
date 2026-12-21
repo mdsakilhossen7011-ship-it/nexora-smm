@@ -9,6 +9,9 @@ const smmCoder = require("./smmcoder");
 const orderSync = require("./mysql-order-sync");
 const ffProvider = require("./ff-reseller-provider");
 const expressRateLimit = require("express-rate-limit");
+const crypto = require("node:crypto");
+const bcrypt = require("bcryptjs");
+const { z } = require("zod");
 
 const routeModules = [
   ["./mysql-health-route", "registerMysqlHealthRoute"],
@@ -65,6 +68,17 @@ function registerMysqlRoutes(app, dependencies = {}) {
 
   const context = {
     ...dependencies,
+    z: dependencies.z || z,
+    bcrypt: dependencies.bcrypt || bcrypt,
+    newToken: dependencies.newToken || (() => crypto.randomBytes(32).toString("base64url")),
+    hashToken: dependencies.hashToken || (token => crypto.createHash("sha256").update(token).digest("hex")),
+    cookieOptions: dependencies.cookieOptions || {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production" || process.env.SESSION_COOKIE_SECURE === "true",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 7 * 24 * 60 * 60 * 1000
+    },
     smmCoderRequest: dependencies.smmCoderRequest || smmCoder.request,
     ffResellerRequest: dependencies.ffResellerRequest || ffProvider.ffResellerRequest,
     checkFFResellerUid: dependencies.checkFFResellerUid || ffProvider.checkFFResellerUid,
