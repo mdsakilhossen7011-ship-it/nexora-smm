@@ -128,3 +128,48 @@ test("deposit request rejects below-minimum amounts before opening a transaction
   }), { code: "DEPOSIT_OUTSIDE_LIMITS" });
   assert.deepEqual(pool.tx, []);
 });
+
+test("rejected withdrawal refunds reserved commission balance atomically", async () => {
+  const pool = fakePool((sql) => {
+    if (sql.includes("SELECT * FROM money_requests")) {
+      return { rows: [{
+        id: "request-3", status: "pending", request_type: "withdrawal",
+        user_id: "user-4", amount_minor: "7500", debited_usd_minor: null,
+        usd_to_bdt_rate_applied: null
+      }], rowCount: 1 };
+    }
+    if (sql.includes("SELECT migration_state FROM platform_currency_settings")) {
+      return { rows: [{ migration_state: "prepared" }], rowCount: 1 };
+    }
+    if (sql.includes("SELECT migration_state,usd_to_bdt_rate FROM platform_currency_settings")) {
+      return { rows: [{ migration_state: "prepared", usd_to_bdt_rate: "128.0000" }], rowCount: 1 };
+    }
+    if (sql.includes("SELECT balance_minor FROM commission_accounts")) {
+      return { rows: [{ balance_minor: "1000" }], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 1 };
+  });
+  const result = await service.reviewMoneyRequest(pool, {
+    requestId: "request-3", decision: "rejected", reviewedBy: "admin-1", note: "Invalid payout details"
+  });
+  assert.deepEqual(result, { id: "request-3", status: "rejected" });
+  assert.deepEqual(pool.tx, ["begin", "commit", "release"]);
+  const refund = pool.calls.find(x => x.sql.startsWith("UPDATE commission_accounts SET balance_minor=balance_minor+?"));
+  assert.deepEqual(refund.params, ["7500", "user-4"]);
+  assert.ok(pool.calls.some(x => x.sql.startsWith("UPDATE money_requests SET status=?")));
+  assert.ok(pool.calls.some(x => x.sql.startsWith("INSERT INTO audit_logs")));
+});
+
+test("already reviewed money request cannot be processed twice", async () => {
+  const pool = fakePool((sql) => {
+    if (sql.includes("SELECT * FROM money_requests")) {
+      return { rows: [{ id: "request-4", status: "approved", request_type: "deposit" }], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 1 };
+  });
+  await assert.rejects(service.reviewMoneyRequest(pool, {
+    requestId: "request-4", decision: "approved", reviewedBy: "admin-1"
+  }), { code: "MONEY_REQUEST_ALREADY_REVIEWED" });
+  assert.deepEqual(pool.tx, ["begin", "rollback", "release"]);
+  assert.equal(pool.calls.some(x => x.sql.startsWith("UPDATE wallet_accounts")), false);
+});
