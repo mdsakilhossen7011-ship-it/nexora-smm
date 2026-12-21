@@ -12,8 +12,8 @@ function registerMysqlAdminSettingsRoutes(app, { pool, requireAuth, requireAdmin
     throw new TypeError("MySQL admin settings routes require app, pool, requireAuth and requireAdmin.");
   }
 
-  async function audit(actorId, action, entityType, details) {
-    await pool.query(
+  async function audit(executor, actorId, action, entityType, details) {
+    await executor.query(
       "INSERT INTO audit_logs(id,actor_id,action,entity_type,details) VALUES(?,?,?,?,?)",
       [randomUUID(), actorId, action, entityType, JSON.stringify(details || {})]
     );
@@ -39,7 +39,7 @@ function registerMysqlAdminSettingsRoutes(app, { pool, requireAuth, requireAdmin
         "INSERT INTO site_settings(id,enabled,message,updated_at,updated_by) VALUES(TRUE,?,?,CURRENT_TIMESTAMP(3),?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),message=VALUES(message),updated_at=CURRENT_TIMESTAMP(3),updated_by=VALUES(updated_by)",
         [enabled, message, req.user.id]
       );
-      await audit(req.user.id, "site_maintenance_updated", "site_settings", { enabled, message });
+      await audit(client, req.user.id, "site_maintenance_updated", "site_settings", { enabled, message });
       await client.commit();
       res.set("Cache-Control", "no-store").json({ ok: true, enabled, message });
     } catch (error) {
@@ -67,7 +67,7 @@ function registerMysqlAdminSettingsRoutes(app, { pool, requireAuth, requireAdmin
         "INSERT INTO currency_settings(id,usd_to_bdt_rate,updated_at,updated_by) VALUES(TRUE,?,CURRENT_TIMESTAMP(3),?) ON DUPLICATE KEY UPDATE usd_to_bdt_rate=VALUES(usd_to_bdt_rate),updated_at=CURRENT_TIMESTAMP(3),updated_by=VALUES(updated_by)",
         [rate, req.user.id]
       );
-      await audit(req.user.id, "currency_rate_updated", "currency_settings", { usd_to_bdt_rate: rate });
+      await audit(client, req.user.id, "currency_rate_updated", "currency_settings", { usd_to_bdt_rate: rate });
       await client.commit();
       const r = await client.query("SELECT usd_to_bdt_rate,updated_at FROM currency_settings WHERE id=TRUE LIMIT 1");
       res.set("Cache-Control", "no-store").json({ settings: r.rows[0] });
@@ -93,14 +93,25 @@ function registerMysqlAdminSettingsRoutes(app, { pool, requireAuth, requireAdmin
   app.put("/api/admin/platform-currency", requireAuth, requireAdmin, asyncRoute(async (req, res) => {
     const parsed = z.object({ usdToBdtRate: z.number().finite().min(1).max(10000) }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Enter a valid USD to BDT rate between 1 and 10,000." });
-    const r = await pool.query(
-      "UPDATE platform_currency_settings SET usd_to_bdt_rate=?,updated_at=CURRENT_TIMESTAMP(3),updated_by=? WHERE id=TRUE AND migration_state IN ('prepared','dual_write')",
-      [parsed.data.usdToBdtRate, req.user.id]
-    );
-    if (!r.rowCount) return res.status(409).json({ error: "The currency setting is unavailable or the USD cutover has already started. No rate was changed." });
-    await audit(req.user.id, "platform_usd_exchange_rate_updated", "platform_currency_settings", { usd_to_bdt_rate: parsed.data.usdToBdtRate });
-    const current = await pool.query("SELECT wallet_currency,target_currency,usd_to_bdt_rate,migration_state,updated_at FROM platform_currency_settings WHERE id=TRUE");
-    res.set("Cache-Control", "no-store").json({ settings: current.rows[0] });
+    const client = await pool.connect();
+    try {
+      await client.begin();
+      const r = await client.query(
+        "UPDATE platform_currency_settings SET usd_to_bdt_rate=?,updated_at=CURRENT_TIMESTAMP(3),updated_by=? WHERE id=TRUE AND migration_state IN ('prepared','dual_write')",
+        [parsed.data.usdToBdtRate, req.user.id]
+      );
+      if (!r.rowCount) {
+        await client.rollback();
+        return res.status(409).json({ error: "The currency setting is unavailable or the USD cutover has already started. No rate was changed." });
+      }
+      await audit(client, req.user.id, "platform_usd_exchange_rate_updated", "platform_currency_settings", { usd_to_bdt_rate: parsed.data.usdToBdtRate });
+      const current = await client.query("SELECT wallet_currency,target_currency,usd_to_bdt_rate,migration_state,updated_at FROM platform_currency_settings WHERE id=TRUE");
+      await client.commit();
+      res.set("Cache-Control", "no-store").json({ settings: current.rows[0] });
+    } catch (error) {
+      try { await client.rollback(); } catch {}
+      throw error;
+    } finally { client.release(); }
   }));
 
   app.get("/api/admin/system", requireAuth, requireAdmin, asyncRoute(async (_req, res) => {
