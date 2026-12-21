@@ -1,6 +1,7 @@
 "use strict";
 
 function mysqlBoolean(value) { return value === true || value === 1 || value === "1"; }
+function mysqlNullableBoolean(value) { return value == null ? null : mysqlBoolean(value); }
 
 function defaultAsyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -43,7 +44,12 @@ function registerMysqlOrderReadRoutes(app, dependencies = {}) {
       "SELECT o.id,o.target,o.quantity,o.charge_minor,o.charge_usd_minor,o.charge_currency,o.usd_to_bdt_rate_applied,o.status,o.created_at,o.provider_order_id,o.provider_remains,s.name AS service_name,s.category,s.provider_refill,s.provider_cancel FROM orders o JOIN services s ON s.id=o.service_id WHERE o.user_id=? ORDER BY o.created_at DESC LIMIT 100",
       [req.user.id]
     );
-    return res.json({ orders: result.rows });
+    const orders = result.rows.map(order => ({
+      ...order,
+      provider_refill: mysqlNullableBoolean(order.provider_refill),
+      provider_cancel: mysqlNullableBoolean(order.provider_cancel)
+    }));
+    return res.json({ orders });
   }));
 
   app.post("/api/orders/:id/refill", requireAuth, asyncRoute(async (req, res) => {
