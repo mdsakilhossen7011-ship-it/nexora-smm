@@ -22,11 +22,7 @@ async function run() {
     throw new Error('MYSQL_URL is required; no database was contacted.');
   }
 
-  const connection = await mysql.createConnection({
-    uri: process.env.MYSQL_URL,
-    multipleStatements: true,
-    charset: 'utf8mb4',
-  });
+  const connection = await mysql.createConnection(process.env.MYSQL_URL + (process.env.MYSQL_URL.includes('?') ? '&' : '?') + 'multipleStatements=true&charset=utf8mb4');
 
   try {
     await connection.query(`
