@@ -69,7 +69,7 @@ test("order listing refreshes supplier states then returns MySQL rows", async ()
 
 test("refill requires an eligible completed SMMCoder order", async () => {
   const { routes, supplierCalls } = setup([
-    { rows: [{ id: "o1", provider_order_id: "provider-1", status: "completed", provider_service_id: "smmcoder:123", provider_refill: true }], rowCount: 1 }
+    { rows: [{ id: "o1", provider_order_id: "provider-1", status: "completed", provider_service_id: "smmcoder:123", provider_refill: 1 }], rowCount: 1 }
   ]);
   const res = response();
   await routes.get("POST /api/orders/:id/refill").at(-1)({ params: { id: "o1" }, user: { id: "user-1" } }, res, error => { throw error; });
@@ -80,7 +80,7 @@ test("refill requires an eligible completed SMMCoder order", async () => {
 
 test("cancel requires an eligible processing SMMCoder order", async () => {
   const { routes, supplierCalls } = setup([
-    { rows: [{ id: "o1", provider_order_id: "provider-1", status: "processing", provider_service_id: "smmcoder:123", provider_cancel: true }], rowCount: 1 }
+    { rows: [{ id: "o1", provider_order_id: "provider-1", status: "processing", provider_service_id: "smmcoder:123", provider_cancel: 1 }], rowCount: 1 }
   ]);
   const res = response();
   await routes.get("POST /api/orders/:id/cancel").at(-1)({ params: { id: "o1" }, user: { id: "user-1" } }, res, error => { throw error; });
