@@ -76,6 +76,35 @@ async function findLoginUser(client, login) {
   return result.rows[0] || null;
 }
 
+function extractSessionToken(headers = {}) {
+  const bearer = headers.authorization?.startsWith("Bearer ")
+    ? headers.authorization.slice(7)
+    : headers["x-session-token"];
+  if (bearer) return bearer;
+  return headers.cookie?.split(";")
+    .map(value => value.trim())
+    .find(value => value.startsWith("nexora_session="))
+    ?.slice("nexora_session=".length) || null;
+}
+
+function createRequireAuth(pool, hashToken) {
+  if (!pool || typeof pool.query !== "function" || typeof hashToken !== "function") {
+    throw new TypeError("MySQL auth middleware requires a query pool and token hash function.");
+  }
+  return async function requireAuth(req, res, next) {
+    try {
+      const raw = extractSessionToken(req.headers);
+      if (!raw) return res.status(401).json({ error: "Authentication required." });
+      const user = await findAuthenticatedUser(pool, hashToken(decodeURIComponent(raw)));
+      if (!user) return res.status(401).json({ error: "Session expired or account unavailable." });
+      req.user = user;
+      return next();
+    } catch (error) {
+      return next(error);
+    }
+  };
+}
+
 async function findAuthenticatedUser(client, tokenHash) {
   const result = await client.query(
     "SELECT u.id,u.full_name,u.username,u.email,u.phone,u.role,u.status,u.created_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>CURRENT_TIMESTAMP(3) LIMIT 1",
