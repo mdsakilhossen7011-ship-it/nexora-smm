@@ -9,7 +9,7 @@ const {
 
 const DEPOSIT_METHODS = ["bkash", "nagad", "usdt_bep20", "binance_pay"];
 const WITHDRAWAL_METHODS = ["bkash", "nagad", "rocket", "upay"];
-const MOBILE_NUMBER = /^(?:\\+?88)?01[3-9]\\d{8}$/;
+const MOBILE_NUMBER = /^(?:\+?88)?01[3-9]\d{8}$/;
 
 function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -200,7 +200,7 @@ function registerMysqlMoneyRoutes(app, { pool, requireAuth, requireAdmin }) {
           || !(d.method === "usdt_bep20" ? cfg.bep20_address : cfg.binance_pay_id)) {
         return res.status(400).json({ error: "This crypto deposit method is not configured yet." });
       }
-      if (!/^\\d+(?:\\.\\d{1,6})?$/.test(String(d.amount))) {
+      if (!/^\d+(?:\.\d{1,6})?$/.test(String(d.amount))) {
         return res.status(400).json({ error: "Enter USDT up to 6 decimal places." });
       }
       cryptoAmount = d.amount;
