@@ -175,7 +175,7 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
       assert.equal(String(financialRequest[0].credited_usd_minor), "78");
       assert.equal(financialRequest[0].status, "approved");
 
-      assert.deepEqual(applied.financialTotalsVerified, ["wallet_accounts","commission_accounts","wallet_ledger","orders","money_requests"]);
+      assert.deepEqual(applied.financialTotalsVerified, ["wallet_accounts","commission_accounts","wallet_ledger","orders","money_requests","services","support_attachments"]);
 
       const [migrationRows] = await verify.query("SELECT COUNT(*) AS total FROM schema_migrations");
       assert.equal(Number(migrationRows[0].total), 2, "import must preserve the target migration ledger");
