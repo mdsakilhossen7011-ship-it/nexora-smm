@@ -32,7 +32,8 @@ test("MySQL 8 money requests insert, lock, approve, and prevent a second review"
     database: decodeURIComponent(parsed.pathname.slice(1)),
     supportBigNumbers: true,
     bigNumberStrings: true,
-    decimalNumbers: false
+    decimalNumbers: false,
+    allowPublicKeyRetrieval: true
   });
   const client = await makeClient(connection);
   try {
