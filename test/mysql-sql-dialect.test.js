@@ -20,7 +20,13 @@ test("isolated MySQL runtime modules contain no PostgreSQL-only SQL syntax", asy
     ["ON CONFLICT", /\bON\s+CONFLICT\b/gi],
     ["aggregate FILTER (WHERE ...)", /\bFILTER\s*\(\s*WHERE\b/gi],
     ["PostgreSQL casts", /::(?:uuid|jsonb|text|int|numeric|boolean|timestamptz)\b/gi],
-    ["DISTINCT ON", /\bDISTINCT\s+ON\s*\(/gi]
+    ["DISTINCT ON", /\bDISTINCT\s+ON\s*\(/gi],
+    ["PostgreSQL NULLS FIRST/LAST", /\bNULLS\s+(?:FIRST|LAST)\b/gi],
+    ["PostgreSQL SIMILAR TO", /\bSIMILAR\s+TO\b/gi],
+    ["PostgreSQL array constructors", /\bARRAY\s*\[/gi],
+    ["PostgreSQL epoch/date_trunc helpers", /\b(?:DATE_TRUNC|TO_CHAR)\s*\(/gi],
+    ["PostgreSQL interval literal syntax", /\bINTERVAL\s+['"]/gi],
+    ["PostgreSQL JSONB/BYTEA column types", /\b(?:JSONB|BYTEA)\b/gi]
   ];
 
   const issues = [];
