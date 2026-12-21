@@ -799,6 +799,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
           await runtimePool.query("DELETE FROM wallet_ledger WHERE user_id=? OR created_by=?", [registeredUserId, registeredUserId]);
           await runtimePool.query("DELETE FROM audit_logs WHERE actor_id=?", [registeredUserId]);
         }
+        if (referredUserId) await runtimePool.query("DELETE FROM users WHERE id=?", [referredUserId]);
         await runtimePool.query("DELETE FROM users WHERE email=?", [email]);
       }
     } finally {
