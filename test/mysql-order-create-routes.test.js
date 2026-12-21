@@ -158,10 +158,17 @@ test("Free Fire service without a verified FF Reseller route is rejected before 
     ]
   });
 
-  await routes.get("/api/orders")({
-    body: { serviceId, target: "123456789", quantity: 100 },
-    user: { id: "00000000-0000-4000-8000-000000000002" }
-  }, res, error => { throw error; });
+  const previousFulfilmentFlag = process.env.ORDER_FULFILMENT_ENABLED;
+  process.env.ORDER_FULFILMENT_ENABLED = "true";
+  try {
+    await routes.get("/api/orders")({
+      body: { serviceId, target: "123456789", quantity: 100 },
+      user: { id: "00000000-0000-4000-8000-000000000002" }
+    }, res, error => { throw error; });
+  } finally {
+    if (previousFulfilmentFlag === undefined) delete process.env.ORDER_FULFILMENT_ENABLED;
+    else process.env.ORDER_FULFILMENT_ENABLED = previousFulfilmentFlag;
+  }
 
   assert.equal(res.statusCode, 503);
   assert.match(res.body.error, /no verified FF Reseller supplier route/i);
