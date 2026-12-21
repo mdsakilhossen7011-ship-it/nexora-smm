@@ -98,10 +98,14 @@ test("SMMCoder partial delivery refunds the undelivered proportion in one transa
 });
 
 test("FF Reseller completion event is inserted idempotently without finalizing the order", async () => {
-  const pool = fakePool([
-    { rows: [{ provider_order_id: "provider-ff-1", status: "processing", provider_service_id: "ffreseller:tag" }], rowCount: 1 },
+  const client = fakeClient([
+    { rows: [{ id: "order-1" }], rowCount: 1 },
+    { rows: [], rowCount: 0 },
     { rows: [], rowCount: 1 }
   ]);
+  const pool = fakePool([
+    { rows: [{ provider_order_id: "provider-ff-1", status: "processing", provider_service_id: "ffreseller:tag" }], rowCount: 1 }
+  ], client);
   const logs = { info() {}, warn() {}, error() {} };
   await syncFFResellerOrder(
     pool, "order-1", "user-1",
@@ -109,6 +113,10 @@ test("FF Reseller completion event is inserted idempotently without finalizing t
     () => "completed",
     logs
   );
-  assert.match(pool.calls[1].sql, /INSERT INTO ff_reseller_webhook_events.*NOT EXISTS/);
-  assert.deepEqual(pool.calls[1].params.slice(0, 2), ["order-1", "provider-ff-1"]);
+  const sqlCalls = client.calls.filter(call => call.sql);
+  assert.match(sqlCalls[0].sql, /FOR UPDATE/);
+  assert.match(sqlCalls[1].sql, /ff_reseller_webhook_events/);
+  assert.match(sqlCalls[2].sql, /INSERT INTO ff_reseller_webhook_events/);
+  assert.deepEqual(sqlCalls[2].params.slice(1, 3), ["order-1", "provider-ff-1"]);
+  assert.ok(client.calls.some(call => call.transaction === "commit"));
 });
