@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS users (
   two_factor_enabled BOOLEAN NOT NULL DEFAULT FALSE,
   referral_code VARCHAR(32) UNIQUE,
   referred_by CHAR(36),
+  INDEX users_referred_by_idx(referred_by),
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT users_referred_by_fk FOREIGN KEY (referred_by) REFERENCES users(id) ON DELETE SET NULL,
@@ -32,8 +33,6 @@ CREATE TABLE IF NOT EXISTS sessions (
   INDEX sessions_expiry_idx(expires_at),
   CONSTRAINT sessions_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE INDEX IF NOT EXISTS users_referred_by_idx ON users(referred_by);
 
 CREATE TABLE IF NOT EXISTS referral_settings (
   id BOOLEAN PRIMARY KEY DEFAULT TRUE,
