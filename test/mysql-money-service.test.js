@@ -95,3 +95,36 @@ test("approved deposit credits wallet, writes ledger, marks request and audits i
   assert.ok(pool.calls.some(x => x.sql.startsWith("UPDATE money_requests SET status=?")));
   assert.ok(pool.calls.some(x => x.sql.startsWith("INSERT INTO audit_logs")));
 });
+
+test("deposit request captures USD conversion but does not credit wallet", async () => {
+  const pool = fakePool((sql) => {
+    if (sql.includes("SELECT migration_state,usd_to_bdt_rate FROM platform_currency_settings")) {
+      return { rows: [{ migration_state: "dual_write", usd_to_bdt_rate: "128.0000" }], rowCount: 1 };
+    }
+    if (sql.startsWith("SELECT id,status,created_at")) {
+      return { rows: [{ id: "deposit-1", status: "pending", credited_usd_minor: "10000" }], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 1 };
+  });
+  const request = await service.submitDeposit(pool, {
+    userId: "user-3", method: "bkash", amountMinor: "128000",
+    trxId: "TXN-100001", accountNumber: "01700000000",
+    minimumDepositMinor: "10000"
+  });
+  assert.equal(request.id, "deposit-1");
+  assert.deepEqual(pool.tx, ["begin", "commit", "release"]);
+  const insert = pool.calls.find(x => x.sql.startsWith("INSERT INTO money_requests"));
+  assert.equal(insert.params[10], "100000");
+  assert.equal(insert.params[12], 128);
+  assert.equal(pool.calls.some(x => x.sql.startsWith("UPDATE wallet_accounts")), false);
+});
+
+test("deposit request rejects below-minimum amounts before opening a transaction", async () => {
+  const pool = fakePool(() => ({ rows: [], rowCount: 1 }));
+  await assert.rejects(service.submitDeposit(pool, {
+    userId: "user-3", method: "bkash", amountMinor: "5000",
+    trxId: "TXN-100002", accountNumber: "01700000000",
+    minimumDepositMinor: "10000"
+  }), { code: "DEPOSIT_OUTSIDE_LIMITS" });
+  assert.deepEqual(pool.tx, []);
+});
