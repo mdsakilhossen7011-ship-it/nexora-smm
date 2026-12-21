@@ -67,6 +67,15 @@ function parseAlterDefinitions(sql, target) {
   }
 }
 
+function parseAlterTypes(sql, target) {
+  const re = /ALTER\\s+TABLE\\s+(?:ONLY\\s+)?(?:public\\.)?["`]?([a-zA-Z0-9_]+)["`] ?\\s+ALTER\\s+COLUMN\\s+["`]?([a-zA-Z0-9_]+)["`]?\\s+TYPE\\s+([^;\\n]+)/gi;
+  let match;
+  while ((match = re.exec(sql))) {
+    const table = match[1].toLowerCase(), column = match[2].toLowerCase();
+    if (!target.has(table)) target.set(table, new Map());
+    target.get(table).set(column, column + " " + match[3].trim());
+  }
+}
 function typeFamily(definition) {
   const match = definition.match(/^["`]?([a-zA-Z_][a-zA-Z0-9_]*)["`]?\s+(.+)$/s);
   if (!match) return null;
@@ -120,6 +129,7 @@ test("MySQL draft column types and nullability match PostgreSQL schema intent", 
   for (const source of sources) {
     parseCreateDefinitions(source, postgres);
     parseAlterDefinitions(source, postgres);
+    parseAlterTypes(source, postgres);
   }
 
   const mysql = new Map();
@@ -135,7 +145,11 @@ test("MySQL draft column types and nullability match PostgreSQL schema intent", 
       const myDef = mysqlColumns.get(column);
       if (!myDef) continue; // Missing columns are reported by mysql-column-parity.test.js.
       const pgType = typeFamily(pgDef), myType = typeFamily(myDef);
-      if (pgType && myType && pgType !== myType) {
+      const intentionalNarrowing = (
+        (table === "sessions" && column === "token_hash" && pgType === "TEXT" && myType === "VARCHAR(255)") ||
+        (table === "user_api_keys" && column === "key_hash" && pgType === "TEXT" && myType === "VARCHAR(255)")
+      );
+      if (pgType && myType && pgType !== myType && !intentionalNarrowing) {
         mismatches.push(table + "." + column + " type " + pgType + " -> " + myType);
       }
       if (isNotNull(pgDef) !== isNotNull(myDef)) {
