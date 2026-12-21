@@ -102,6 +102,7 @@ test("PostgreSQL importer refuses an apply without replace-target and exact DB c
     mysqlUrl: "mysql://user:pass@127.0.0.1/target",
     apply: true,
     replaceTarget: false,
+    sourceBackupVerified: true,
     confirmTarget: "target",
     pgClientFactory: () => { throw new Error("should not connect"); },
     mysqlConnectionFactory: () => { throw new Error("should not connect"); }
@@ -112,6 +113,7 @@ test("PostgreSQL importer refuses an apply without replace-target and exact DB c
     mysqlUrl: "mysql://user:pass@127.0.0.1/target",
     apply: true,
     replaceTarget: true,
+    sourceBackupVerified: true,
     confirmTarget: "wrong-target",
     pgClientFactory: () => { throw new Error("should not connect"); },
     mysqlConnectionFactory: () => { throw new Error("should not connect"); }
