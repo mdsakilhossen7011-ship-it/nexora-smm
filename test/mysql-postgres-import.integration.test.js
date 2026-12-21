@@ -36,6 +36,11 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
     await source.connect();
     const schemaSql = await fs.readFile(path.join(__dirname, "../database/schema.sql"), "utf8");
     await source.query(schemaSql);
+    const preparationSql = await fs.readFile(
+      path.join(__dirname, "../database/migrations/20261206_usd_wallet_preparation.sql"),
+      "utf8"
+    );
+    await source.query(preparationSql);
 
     const userId = crypto.randomUUID();
     const ticketId = crypto.randomUUID();
