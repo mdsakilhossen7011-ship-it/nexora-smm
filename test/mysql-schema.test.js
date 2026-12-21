@@ -15,7 +15,7 @@ test("applied MySQL initial migration stays aligned with the reviewed schema dra
     fs.readFile(path.join(root, "schema.mysql.draft.sql"), "utf8"),
     fs.readFile(path.join(root, "migrations/mysql/20261221_initial_schema.sql"), "utf8")
   ]);
-  const normalize = sql => sql.replace(/^\\s*--.*$/gm, "").replace(/\\s+/g, " ").trim();
+  const normalize = sql => sql.replace(/^\s*--.*$/gm, "").replace(/\s+/g, " ").trim();
   assert.equal(normalize(migration), normalize(draft));
 });
 
