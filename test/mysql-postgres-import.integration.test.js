@@ -39,6 +39,20 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
     await source.query("INSERT INTO currency_settings(id,usd_to_bdt_rate) VALUES(TRUE,128) ON CONFLICT(id) DO NOTHING");
     await source.query("INSERT INTO referral_settings(id,commission_percent,enabled) VALUES(TRUE,5,FALSE) ON CONFLICT(id) DO NOTHING");
     await source.query("INSERT INTO crypto_payment_settings(id) VALUES(TRUE) ON CONFLICT(id) DO NOTHING");
+    // Replay additive DDL from the production PostgreSQL entry point.
+    const postgresRuntimeSource = await fs.readFile(path.join(__dirname, "../server/index.js"), "utf8");
+    const startupDdl = [];
+    const queryLiteral = /pool\.query\("((?:\\.|[^"\\])*)"\)/g;
+    let ddlMatch;
+    while ((ddlMatch = queryLiteral.exec(postgresRuntimeSource))) {
+      const statement = JSON.parse('"' + ddlMatch[1] + '"');
+      if (/^(?:CREATE\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|ALTER\s+TABLE)\b/i.test(statement.trim())) {
+        startupDdl.push(statement);
+      }
+    }
+    for (const statement of startupDdl) await source.query(statement);
+    assert.ok(startupDdl.length >= 20, "fixture should replay PostgreSQL runtime startup DDL");
+
     const migrationDirectory = path.join(__dirname, "../database/migrations");
     const migrationFiles = (await fs.readdir(migrationDirectory)).filter(name => name.endsWith(".sql")).sort();
     for (const migrationFile of migrationFiles) {
