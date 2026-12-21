@@ -1,5 +1,7 @@
 "use strict";
 
+function mysqlBoolean(value) { return value === true || value === 1 || value === "1"; }
+
 function defaultAsyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 }
@@ -51,7 +53,7 @@ function registerMysqlOrderReadRoutes(app, dependencies = {}) {
     );
     if (!found.rowCount) return res.status(404).json({ error: "Order not found." });
     const order = found.rows[0];
-    if (!String(order.provider_service_id || "").startsWith("smmcoder:") || !order.provider_order_id || order.provider_refill !== true) {
+    if (!String(order.provider_service_id || "").startsWith("smmcoder:") || !order.provider_order_id || !mysqlBoolean(order.provider_refill)) {
       return res.status(400).json({ error: "Refill is not available for this service." });
     }
     if (order.status !== "completed") {
@@ -73,7 +75,7 @@ function registerMysqlOrderReadRoutes(app, dependencies = {}) {
     );
     if (!found.rowCount) return res.status(404).json({ error: "Order not found." });
     const order = found.rows[0];
-    if (!String(order.provider_service_id || "").startsWith("smmcoder:") || !order.provider_order_id || order.provider_cancel !== true) {
+    if (!String(order.provider_service_id || "").startsWith("smmcoder:") || !order.provider_order_id || !mysqlBoolean(order.provider_cancel)) {
       return res.status(400).json({ error: "Cancellation is not available for this service." });
     }
     if (order.status !== "processing") return res.status(409).json({ error: "Only an order in progress can be canceled." });
