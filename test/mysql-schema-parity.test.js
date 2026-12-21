@@ -13,17 +13,18 @@ function declaredTables(sql) {
 
 test("MySQL draft includes every table declared by the PostgreSQL baseline", async () => {
   const root = path.join(__dirname, "..", "database");
-  const [postgresSql, mysqlSql] = await Promise.all([
+  const [postgresSql, startupSql, mysqlSql] = await Promise.all([
     fs.readFile(path.join(root, "schema.sql"), "utf8"),
+    fs.readFile(path.join(__dirname, "..", "server", "index.js"), "utf8"),
     fs.readFile(path.join(root, "schema.mysql.draft.sql"), "utf8")
   ]);
-  const postgresTables = declaredTables(postgresSql);
+  const postgresTables = [...new Set([...declaredTables(postgresSql), ...declaredTables(startupSql)])];
   const mysqlTables = new Set(declaredTables(mysqlSql));
 
-  assert.ok(postgresTables.length > 0, "PostgreSQL baseline table declarations must be detectable");
+  assert.ok(postgresTables.length > 0, "PostgreSQL schema and startup table declarations must be detectable");
   const missing = postgresTables.filter(table => !mysqlTables.has(table));
-  assert.deepEqual(missing, [], "MySQL draft is missing PostgreSQL baseline tables");
+  assert.deepEqual(missing, [], "MySQL draft is missing a PostgreSQL schema/startup table");
 
   // Extra MySQL tables are intentional operational/runtime additions. This test
-  // only guards against accidentally dropping a table from the source schema.
+  // guards against dropping either schema.sql or startup-created PostgreSQL tables.
 });
