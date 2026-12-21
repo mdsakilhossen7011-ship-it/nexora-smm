@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS wallet_accounts (
   user_id CHAR(36) PRIMARY KEY,
   balance_minor BIGINT NOT NULL DEFAULT 0,
   total_spent_minor BIGINT NOT NULL DEFAULT 0,
+  balance_usd_minor BIGINT NULL,
+  total_spent_usd_minor BIGINT NULL,
+  usd_conversion_batch CHAR(36) NULL,
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT wallet_accounts_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   CONSTRAINT wallet_balance_chk CHECK (balance_minor >= 0),
@@ -55,6 +58,8 @@ CREATE TABLE IF NOT EXISTS wallet_accounts (
 CREATE TABLE IF NOT EXISTS commission_accounts (
   user_id CHAR(36) PRIMARY KEY,
   balance_minor BIGINT NOT NULL DEFAULT 0,
+  balance_usd_minor BIGINT NULL,
+  usd_conversion_batch CHAR(36) NULL,
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT commission_accounts_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   CONSTRAINT commission_balance_chk CHECK (balance_minor >= 0)
@@ -64,6 +69,10 @@ CREATE TABLE IF NOT EXISTS wallet_ledger (
   id CHAR(36) PRIMARY KEY,
   user_id CHAR(36) NOT NULL,
   amount_minor BIGINT NOT NULL,
+  amount_usd_minor BIGINT NULL,
+  currency CHAR(3) NOT NULL DEFAULT 'BDT',
+  usd_to_bdt_rate_applied DECIMAL(12,4) NULL,
+  usd_conversion_batch CHAR(36) NULL,
   entry_type VARCHAR(24) NOT NULL,
   reference_id CHAR(36),
   note TEXT,
@@ -84,6 +93,14 @@ CREATE TABLE IF NOT EXISTS services (
   price_per_1000_minor BIGINT NOT NULL,
   cost_per_1000_minor BIGINT NOT NULL DEFAULT 0,
   supplier_rate_usd_per_1000 DECIMAL(18,8) NOT NULL DEFAULT 0,
+  price_usd_minor BIGINT NULL,
+  cost_usd_minor BIGINT NULL,
+  selling_currency CHAR(3) NOT NULL DEFAULT 'BDT',
+  supplier_cost_currency CHAR(3) NULL,
+  provider_type VARCHAR(80) NULL,
+  provider_refill BOOLEAN NULL,
+  provider_cancel BOOLEAN NULL,
+  provider_delivery_time VARCHAR(160) NULL,
   min_quantity INT NOT NULL DEFAULT 1,
   max_quantity INT NOT NULL DEFAULT 1000000,
   provider_service_id VARCHAR(120),
@@ -104,6 +121,11 @@ CREATE TABLE IF NOT EXISTS orders (
   target TEXT NOT NULL,
   quantity INT NOT NULL,
   charge_minor BIGINT NOT NULL,
+  charge_usd_minor BIGINT NULL,
+  charge_currency CHAR(3) NOT NULL DEFAULT 'BDT',
+  usd_to_bdt_rate_applied DECIMAL(12,4) NULL,
+  usd_conversion_batch CHAR(36) NULL,
+  provider_remains INT NULL,
   status VARCHAR(16) NOT NULL DEFAULT 'pending',
   provider_order_id VARCHAR(160),
   provider_error TEXT,
@@ -124,6 +146,10 @@ CREATE TABLE IF NOT EXISTS money_requests (
   request_type VARCHAR(12) NOT NULL,
   method VARCHAR(20) NOT NULL,
   amount_minor BIGINT NOT NULL,
+  amount_currency CHAR(3) NOT NULL DEFAULT 'BDT',
+  credited_usd_minor BIGINT NULL,
+  debited_usd_minor BIGINT NULL,
+  usd_to_bdt_rate_applied DECIMAL(12,4) NULL,
   trx_id VARCHAR(120),
   deposit_trx_key VARCHAR(142) GENERATED ALWAYS AS (
     CASE
@@ -357,46 +383,7 @@ CREATE TABLE IF NOT EXISTS currency_conversion_batches (
   CONSTRAINT currency_batches_creator_fk FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Fresh-database columns added by the PostgreSQL USD preparation migration.
--- These definitions belong in the base MySQL schema, not as PostgreSQL ALTER statements.
-ALTER TABLE wallet_accounts
-  ADD COLUMN balance_usd_minor BIGINT NULL,
-  ADD COLUMN total_spent_usd_minor BIGINT NULL,
-  ADD COLUMN usd_conversion_batch CHAR(36) NULL;
-
-ALTER TABLE commission_accounts
-  ADD COLUMN balance_usd_minor BIGINT NULL,
-  ADD COLUMN usd_conversion_batch CHAR(36) NULL;
-
-ALTER TABLE wallet_ledger
-  ADD COLUMN amount_usd_minor BIGINT NULL,
-  ADD COLUMN currency CHAR(3) NOT NULL DEFAULT 'BDT',
-  ADD COLUMN usd_to_bdt_rate_applied DECIMAL(12,4) NULL,
-  ADD COLUMN usd_conversion_batch CHAR(36) NULL;
-
-ALTER TABLE services
-  ADD COLUMN price_usd_minor BIGINT NULL,
-  ADD COLUMN cost_usd_minor BIGINT NULL,
-  ADD COLUMN selling_currency CHAR(3) NOT NULL DEFAULT 'BDT',
-  ADD COLUMN supplier_cost_currency CHAR(3) NULL,
-  ADD COLUMN provider_type VARCHAR(80) NULL,
-  ADD COLUMN provider_refill BOOLEAN NULL,
-  ADD COLUMN provider_cancel BOOLEAN NULL,
-  ADD COLUMN provider_delivery_time VARCHAR(160) NULL;
-
-ALTER TABLE orders
-  ADD COLUMN charge_usd_minor BIGINT NULL,
-  ADD COLUMN charge_currency CHAR(3) NOT NULL DEFAULT 'BDT',
-  ADD COLUMN usd_to_bdt_rate_applied DECIMAL(12,4) NULL,
-  ADD COLUMN usd_conversion_batch CHAR(36) NULL,
-  ADD COLUMN provider_remains INT NULL;
-
-ALTER TABLE money_requests
-  ADD COLUMN amount_currency CHAR(3) NOT NULL DEFAULT 'BDT',
-  ADD COLUMN credited_usd_minor BIGINT NULL,
-  ADD COLUMN debited_usd_minor BIGINT NULL,
-  ADD COLUMN usd_to_bdt_rate_applied DECIMAL(12,4) NULL;
-
+-- USD and provider columns are defined inline so this schema can be safely re-applied.
 -- Required singleton defaults for money routes and financial-account initialization.
 -- Explicit INSERT IGNORE keeps this seed safe to rerun without overwriting admin settings.
 INSERT IGNORE INTO platform_currency_settings
