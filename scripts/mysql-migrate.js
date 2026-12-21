@@ -35,7 +35,7 @@ function buildConnectionUrl(env = process.env) {
 
 async function run(argv = process.argv, env = process.env) {
   if (argv[2] !== 'apply') {
-    throw new Error('Usage: npm run db:mysql:migrate -- apply');
+    throw new Error('Usage: npm run db:mysql:migrate');
   }
 
   const connection = await mysql.createConnection(buildConnectionUrl(env));
