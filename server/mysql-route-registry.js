@@ -84,6 +84,10 @@ function registerMysqlRoutes(app, dependencies = {}) {
     rateLimiter: dependencies.rateLimiter || expressRateLimit({
       windowMs: 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false,
       message: { error: "Too many supplier webhook requests. Try again later." }
+    }),
+    apiRateLimiter: dependencies.apiRateLimiter || expressRateLimit({
+      windowMs: 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false,
+      message: { error: "Too many developer API requests. Try again later." }
     })
   };
   if (typeof context.checkFFResellerUid !== "function") {
