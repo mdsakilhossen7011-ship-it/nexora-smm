@@ -58,6 +58,10 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
     const messageId = crypto.randomUUID();
     const attachmentId = crypto.randomUUID();
     const auditId = crypto.randomUUID();
+    const serviceId = crypto.randomUUID();
+    const orderId = crypto.randomUUID();
+    const ledgerId = crypto.randomUUID();
+    const moneyRequestId = crypto.randomUUID();
     const attachmentBytes = Buffer.from([0, 1, 2, 127, 128, 255, 10, 13]);
     const email = "postgres-import-" + Date.now() + "@example.invalid";
 
@@ -80,6 +84,31 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
     await source.query(
       "INSERT INTO audit_logs (id,actor_id,action,entity_type,entity_id,details) VALUES ($1,$2,'import_test','support_ticket',$3,$4::jsonb)",
       [auditId, userId, ticketId, JSON.stringify({ source: "postgres", binary: true, count: 8 })]
+    );
+
+    await source.query(
+      "INSERT INTO services (id,category,name,description,price_per_1000_minor,cost_per_1000_minor,supplier_rate_usd_per_1000,price_usd_minor,cost_usd_minor,selling_currency,supplier_cost_currency,min_quantity,max_quantity,enabled) VALUES ($1,'facebook','Import fixture service','Financial totals fixture',2500,1000,0,20,8,'BDT','BDT',1,1000,TRUE)",
+      [serviceId]
+    );
+    await source.query(
+      "INSERT INTO wallet_accounts (user_id,balance_minor,total_spent_minor,balance_usd_minor,total_spent_usd_minor) VALUES ($1,12345,6789,96,53)",
+      [userId]
+    );
+    await source.query(
+      "INSERT INTO commission_accounts (user_id,balance_minor,balance_usd_minor) VALUES ($1,4321,34)",
+      [userId]
+    );
+    await source.query(
+      "INSERT INTO orders (id,user_id,service_id,target,quantity,charge_minor,charge_usd_minor,charge_currency,usd_to_bdt_rate_applied,status) VALUES ($1,$2,$3,'https://example.invalid/target',2,500,4,'BDT',128,'completed')",
+      [orderId, userId, serviceId]
+    );
+    await source.query(
+      "INSERT INTO wallet_ledger (id,user_id,amount_minor,amount_usd_minor,currency,usd_to_bdt_rate_applied,entry_type,reference_id,note,created_by) VALUES ($1,$2,-500,-4,'BDT',128,'order_charge',$3,'PostgreSQL import financial fixture',$2)",
+      [ledgerId, userId, orderId]
+    );
+    await source.query(
+      "INSERT INTO money_requests (id,user_id,request_type,method,amount_minor,amount_currency,credited_usd_minor,usd_to_bdt_rate_applied,trx_id,account_number,status,reviewed_by,review_note) VALUES ($1,$2,'deposit','bkash',10000,'BDT',78,128,$3,'01700000000','approved',$2,'Imported fixture approved')",
+      [moneyRequestId, userId, "PGIMPORT-" + moneyRequestId]
     );
 
     const sourceTableResult = await source.query(
@@ -125,6 +154,28 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
       assert.equal(logs.length, 1);
       const details = typeof logs[0].details === "string" ? JSON.parse(logs[0].details) : logs[0].details;
       assert.deepEqual(details, { source: "postgres", binary: true, count: 8 });
+
+      const [wallets] = await verify.query("SELECT balance_minor,total_spent_minor,balance_usd_minor,total_spent_usd_minor FROM wallet_accounts WHERE user_id=?", [userId]);
+      assert.equal(String(wallets[0].balance_minor), "12345");
+      assert.equal(String(wallets[0].total_spent_minor), "6789");
+      assert.equal(String(wallets[0].balance_usd_minor), "96");
+      assert.equal(String(wallets[0].total_spent_usd_minor), "53");
+
+      const [commissions] = await verify.query("SELECT balance_minor,balance_usd_minor FROM commission_accounts WHERE user_id=?", [userId]);
+      assert.equal(String(commissions[0].balance_minor), "4321");
+      assert.equal(String(commissions[0].balance_usd_minor), "34");
+
+      const [financialOrder] = await verify.query("SELECT charge_minor,charge_usd_minor,status FROM orders WHERE id=?", [orderId]);
+      assert.equal(String(financialOrder[0].charge_minor), "500");
+      assert.equal(String(financialOrder[0].charge_usd_minor), "4");
+      assert.equal(financialOrder[0].status, "completed");
+
+      const [financialRequest] = await verify.query("SELECT amount_minor,credited_usd_minor,status FROM money_requests WHERE id=?", [moneyRequestId]);
+      assert.equal(String(financialRequest[0].amount_minor), "10000");
+      assert.equal(String(financialRequest[0].credited_usd_minor), "78");
+      assert.equal(financialRequest[0].status, "approved");
+
+      assert.deepEqual(applied.financialTotalsVerified, ["wallet_accounts","commission_accounts","wallet_ledger","orders","money_requests"]);
 
       const [migrationRows] = await verify.query("SELECT COUNT(*) AS total FROM schema_migrations");
       assert.equal(Number(migrationRows[0].total), 2, "import must preserve the target migration ledger");
