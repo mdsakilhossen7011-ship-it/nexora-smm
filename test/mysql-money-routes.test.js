@@ -6,7 +6,11 @@ const { registerMysqlMoneyRoutes } = require("../server/mysql-money-routes");
 
 function setup(pool) {
   const routes = new Map();
-  const app = {\n    post(path, ...handlers) { routes.set("POST " + path, handlers); },\n    get(path, ...handlers) { routes.set("GET " + path, handlers); },\n    put(path, ...handlers) { routes.set("PUT " + path, handlers); }\n  };
+  const app = {
+    post(path, ...handlers) { routes.set("POST " + path, handlers); },
+    get(path, ...handlers) { routes.set("GET " + path, handlers); },
+    put(path, ...handlers) { routes.set("PUT " + path, handlers); }
+  };
   const pass = (_req, _res, next) => next();
   registerMysqlMoneyRoutes(app, { pool, requireAuth: pass, requireAdmin: pass });
   return routes;
@@ -16,7 +20,9 @@ function response() {
   return {
     statusCode: 200,
     body: null,
+    headers: {},
     status(code) { this.statusCode = code; return this; },
+    set(name, value) { this.headers[name] = value; return this; },
     json(body) { this.body = body; return this; }
   };
 }
@@ -46,9 +52,21 @@ test("MySQL withdrawal route validates payout method and Bangladesh mobile numbe
   assert.equal(res.body.error, "Enter a valid withdrawal amount and payout number.");
 });
 
-test("MySQL money routes register the existing API paths without changing the production app", () => {
+test("MySQL route registration preserves all existing money API paths", () => {
   const routes = setup({ async query() { return { rows: [], rowCount: 0 }; } });
-  assert.ok(routes.has("/api/money-requests/deposit"));
-  assert.ok(routes.has("/api/money-requests/withdraw"));
-  assert.ok(routes.has("/api/admin/money-requests/:id/review"));
+  for (const key of [
+    "POST /api/money-requests/deposit",
+    "POST /api/money-requests/withdraw",
+    "POST /api/admin/money-requests/:id/review",
+    "GET /api/public/money-limits",
+    "GET /api/public/payment-settings",
+    "GET /api/money-requests",
+    "GET /api/wallet/ledger",
+    "GET /api/admin/money-limits",
+    "PUT /api/admin/money-limits",
+    "GET /api/admin/payment-settings",
+    "PUT /api/admin/payment-settings",
+    "GET /api/admin/crypto-payment-settings",
+    "PUT /api/admin/crypto-payment-settings"
+  ]) assert.ok(routes.has(key), "missing route " + key);
 });
