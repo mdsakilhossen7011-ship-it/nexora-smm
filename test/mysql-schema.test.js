@@ -38,6 +38,16 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
     const [versionRows] = await connection.query("SELECT VERSION() AS version");
     assert.match(String(versionRows[0].version), /^8\./, "Integration target must be MySQL 8.x");
 
+    // Bootstrap a genuinely empty database through the same command used on Jinix.
+    const initialSchema = await fs.readFile(
+      path.join(__dirname, "../database/migrations/mysql/20261221_initial_schema.sql"),
+      "utf8"
+    );
+    assert.equal(initialSchema, sql, "Initial schema migration must match the reviewed schema draft");
+    const { run: runMysqlMigrations } = require("../scripts/mysql-migrate");
+    const migrationArgs = ["node", "scripts/mysql-migrate.js", "apply"];
+    await runMysqlMigrations(migrationArgs, { MYSQL_DATABASE_URL: uri });
+
     for (let pass = 1; pass <= 2; pass += 1) {
       for (let index = 0; index < statements.length; index += 1) {
         try {
@@ -135,15 +145,12 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
 
     assert.equal(Number(ffRows[0].total), 6, "Free Fire package migration must be idempotent");
 
-    // Exercise the real versioned migration runner twice against disposable MySQL.
-    const { run: runMysqlMigrations } = require("../scripts/mysql-migrate");
-    const migrationArgs = ["node", "scripts/mysql-migrate.js", "apply"];
-    await runMysqlMigrations(migrationArgs, { MYSQL_DATABASE_URL: uri });
+    // The empty-database bootstrap above applied both versioned migrations.
     let [migrationRows] = await connection.query("SELECT COUNT(*) AS total FROM schema_migrations");
-    assert.equal(Number(migrationRows[0].total), 1, "migration runner should record one applied migration");
+    assert.equal(Number(migrationRows[0].total), 2, "migration runner should record initial schema and startup backfill");
     await runMysqlMigrations(migrationArgs, { MYSQL_DATABASE_URL: uri });
     [migrationRows] = await connection.query("SELECT COUNT(*) AS total FROM schema_migrations");
-    assert.equal(Number(migrationRows[0].total), 1, "second migration run should be a no-op");
+    assert.equal(Number(migrationRows[0].total), 2, "second migration run should be a no-op");
 
     // Exercise the actual MySQL adapter and registered Express routes against
     // the disposable MySQL 8 schema, not only a fake pool.
