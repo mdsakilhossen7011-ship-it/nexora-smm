@@ -83,3 +83,9 @@ This is a source-level inventory, not a claim that runtime migration is complete
 - Real-MySQL coverage now includes schema apply + repeatable startup migration + versioned migration runner idempotency; public endpoints; user registration/login/session/logout; wallet row lock, balance update and ledger insertion; support attachment byte round-trip; selected admin read endpoints; protected admin pages.
 - `test/mysql-route-coverage.test.js` checks all literal PostgreSQL `/api/` route declarations against the MySQL route modules and runtime, including generated announcement/notification paths.
 - This is still partial endpoint coverage. It does not certify every write path, supplier API/webhook, Google OAuth, order/refund lifecycle, or the restored production dataset.
+## Latest end-to-end MySQL 8.4 verification — 2026-12-21
+
+- GitHub Actions run `50736422938` completed successfully with 219 tests passed, 0 failed, and 0 skipped.
+- In addition to earlier route/security/auth checks, the disposable MySQL integration now covers deposit duplicate protection and approval credit, commission withdrawal reservation/rejection restoration, SMMCoder order acceptance/idempotent replay/provider rejection refund, admin payment/money-limit settings writes, and attachment byte preservation.
+- Schema checks now include PostgreSQL table and column coverage, type-family/nullability parity, selected column defaults, and repeatable MySQL migration runner execution.
+- The production PostgreSQL `server/index.js` and Render/Neon deployment remain untouched. These tests do not yet replace a full restore-and-regression run against a verified production export.
