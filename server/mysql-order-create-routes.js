@@ -70,7 +70,7 @@ function registerMysqlOrderCreateRoutes(app, dependencies = {}) {
     throw new TypeError("MySQL order creation requires both supplier clients and FF webhook helpers.");
   }
 
-  app.post("/api/orders", requireAuth, asyncRoute(async (req, res) => {
+  const createOrder = asyncRoute(async (req, res) => {
     const parsed = z.object({
       serviceId: z.string().uuid(),
       requestId: z.string().uuid().optional(),
@@ -326,9 +326,10 @@ function registerMysqlOrderCreateRoutes(app, dependencies = {}) {
     }
 
     return res.status(201).json({ order: orderRow, message: "Order submitted." });
-  }));
+  });
 
-  return { routesRegistered: true };
+  app.post("/api/orders", requireAuth, createOrder);
+  return { routesRegistered: true, createOrder };
 }
 
 module.exports = { registerMysqlOrderCreateRoutes, refundSmmCoderOrder };
