@@ -37,7 +37,7 @@ Before using the importer, create and verify a separate PostgreSQL dump from the
 
 ```bash
 read -r -s -p "Neon connection URL: " SOURCE_DATABASE_URL
-printf '\\n'
+printf '\n'
 BACKUP="$HOME/storage/downloads/nexora-postgres-backup-$(date +%F).dump"
 pg_dump --format=custom --no-owner --no-acl "$SOURCE_DATABASE_URL" -f "$BACKUP" || exit 1
 pg_restore --list "$BACKUP" >/dev/null || exit 1
