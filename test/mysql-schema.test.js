@@ -189,6 +189,47 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         assert.equal(profileBody.user.email, email);
         assert.equal(String(profileBody.user.balance_minor), "0");
 
+        // Exercise the real MySQL wallet lock, balance update, and ledger write.
+        const walletReference = require("node:crypto").randomUUID();
+        const { lockBalanceAccount, applyBalanceDelta, insertWalletLedgerEntry } = require("../server/mysql-wallet");
+        const walletClient = await runtimePool.connect();
+        try {
+          await walletClient.begin();
+          const lockedWallet = await lockBalanceAccount(walletClient, "wallet", registered.user.id);
+          assert.equal(String(lockedWallet.balance_minor), "0");
+          await applyBalanceDelta(walletClient, {
+            accountType: "wallet",
+            userId: registered.user.id,
+            balanceDeltaMinor: "500",
+            spentDeltaMinor: "0"
+          });
+          await insertWalletLedgerEntry(walletClient, {
+            userId: registered.user.id,
+            amountMinor: "500",
+            entryType: "admin_adjustment",
+            referenceId: walletReference,
+            note: "MySQL integration test"
+          });
+          await walletClient.commit();
+        } catch (error) {
+          try { await walletClient.rollback(); } catch {}
+          throw error;
+        } finally {
+          walletClient.release();
+        }
+        const walletAfter = await runtimePool.query(
+          "SELECT balance_minor FROM wallet_accounts WHERE user_id=?",
+          [registered.user.id]
+        );
+        assert.equal(String(walletAfter.rows[0].balance_minor), "500");
+        const ledgerAfter = await runtimePool.query(
+          "SELECT amount_minor,entry_type FROM wallet_ledger WHERE user_id=? AND reference_id=?",
+          [registered.user.id, walletReference]
+        );
+        assert.equal(ledgerAfter.rowCount, 1);
+        assert.equal(String(ledgerAfter.rows[0].amount_minor), "500");
+        assert.equal(ledgerAfter.rows[0].entry_type, "admin_adjustment");
+
         // Verify support attachment bytes survive a real MySQL LONGBLOB round-trip.
         const ticketId = require("node:crypto").randomUUID();
         const messageId = require("node:crypto").randomUUID();
@@ -236,6 +277,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       } finally {
         if (registeredUserId) {
           await runtimePool.query("DELETE FROM support_tickets WHERE user_id=?", [registeredUserId]);
+          await runtimePool.query("DELETE FROM wallet_ledger WHERE user_id=?", [registeredUserId]);
         }
         await runtimePool.query("DELETE FROM users WHERE email=?", [email]);
       }
