@@ -126,6 +126,16 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
 
     assert.equal(Number(ffRows[0].total), 6, "Free Fire package migration must be idempotent");
 
+    // Exercise the real versioned migration runner twice against disposable MySQL.
+    const { run: runMysqlMigrations } = require("../scripts/mysql-migrate");
+    const migrationArgs = ["node", "scripts/mysql-migrate.js", "apply"];
+    await runMysqlMigrations(migrationArgs, { MYSQL_DATABASE_URL: uri });
+    let [migrationRows] = await connection.query("SELECT COUNT(*) AS total FROM schema_migrations");
+    assert.equal(Number(migrationRows[0].total), 1, "migration runner should record one applied migration");
+    await runMysqlMigrations(migrationArgs, { MYSQL_DATABASE_URL: uri });
+    [migrationRows] = await connection.query("SELECT COUNT(*) AS total FROM schema_migrations");
+    assert.equal(Number(migrationRows[0].total), 1, "second migration run should be a no-op");
+
     // Exercise the actual MySQL adapter and registered Express routes against
     // the disposable MySQL 8 schema, not only a fake pool.
     const { createMysqlAdapter } = require("../server/mysql-adapter");
