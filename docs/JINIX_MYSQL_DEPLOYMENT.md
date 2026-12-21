@@ -28,6 +28,26 @@ npm run db:mysql:migrate
 
 The versioned migration runner creates the initial schema and applies the startup backfill. It records checksums in `schema_migrations`; rerunning an unchanged migration is a no-op, while an edited applied migration is rejected.
 
+## PostgreSQL data import
+
+For the data import only, set `SOURCE_DATABASE_URL` to the existing PostgreSQL/Neon connection string. Keep it private; do not commit it or place it in the MySQL runtime's `DATABASE_URL`.
+
+First run a non-destructive preflight:
+
+```bash
+npm run db:mysql:import
+```
+
+The default is dry-run. It checks source/target table and column parity, known case-insensitive duplicate risks, bounded token-hash lengths, and reports source/target row counts.
+
+Only after the source export is available and the target is a dedicated migration database, the destructive replacement command is:
+
+```bash
+npm run db:mysql:import -- --apply --replace-target --confirm-target=YOUR_DATABASE_NAME
+```
+
+This replaces application-table contents in the named target database, preserves `schema_migrations`, copies rows in batches, checks row counts and foreign-key relationships, and rolls back on failure. The importer has been integration-tested with PostgreSQL 16 and MySQL 8.4 fixtures; it has **not** yet been run against the live Neon database or Jinix.
+
 ## Start command
 
 Use this command in Jinix/PM2:
