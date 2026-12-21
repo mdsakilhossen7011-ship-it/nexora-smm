@@ -106,7 +106,7 @@ test("PostgreSQL importer refuses an apply without replace-target and exact DB c
     confirmTarget: "target",
     pgClientFactory: () => { throw new Error("should not connect"); },
     mysqlConnectionFactory: () => { throw new Error("should not connect"); }
-  }), /add --replace-target/);
+  }), /--replace-target/);
 
   await assert.rejects(runImport({
     sourceUrl: "postgres://user:pass@127.0.0.1/source",
