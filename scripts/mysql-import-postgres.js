@@ -284,8 +284,7 @@ async function validateCriticalFinancialTotals(source, target, selectedTables) {
       pg: "SELECT COUNT(*)::text AS rows_total,COALESCE(SUM(amount_minor),0)::text AS amount_minor,COALESCE(SUM(credited_usd_minor),0)::text AS credited_usd_minor,COALESCE(SUM(debited_usd_minor),0)::text AS debited_usd_minor FROM money_requests",
       my: "SELECT CAST(COUNT(*) AS CHAR) AS rows_total,CAST(COALESCE(SUM(amount_minor),0) AS CHAR) AS amount_minor,CAST(COALESCE(SUM(credited_usd_minor),0) AS CHAR) AS credited_usd_minor,CAST(COALESCE(SUM(debited_usd_minor),0) AS CHAR) AS debited_usd_minor FROM money_requests",
       fields: ["rows_total","amount_minor","credited_usd_minor","debited_usd_minor"]
-    }
-,
+    },
     {
       table: "services",
       pg: "SELECT COUNT(*)::text AS rows_total,COALESCE(SUM(price_per_1000_minor),0)::text AS price_per_1000_minor,COALESCE(SUM(cost_per_1000_minor),0)::text AS cost_per_1000_minor,COALESCE(SUM(price_usd_minor),0)::text AS price_usd_minor,COALESCE(SUM(cost_usd_minor),0)::text AS cost_usd_minor FROM services",
