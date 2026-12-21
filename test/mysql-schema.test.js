@@ -81,6 +81,11 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
     );
     assert.equal(messageIndexes.length, 1, "Support message cleanup index must exist");
 
+    const [referralIndexes] = await connection.execute(
+      "SELECT INDEX_NAME FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'users' AND index_name = 'users_referred_by_idx'"
+    );
+    assert.equal(referralIndexes.length, 1, "Referral parent lookup index must exist");
+
     for (const [table, expectedCount] of [["referral_settings", 1], ["currency_settings", 1], ["money_request_settings", 1], ["crypto_payment_settings", 1], ["platform_currency_settings", 1]]) {
       const [seedRows] = await connection.execute("SELECT COUNT(*) AS total FROM `" + table + "`");
       assert.equal(Number(seedRows[0].total), expectedCount, "Expected exactly one safe singleton seed in " + table);
