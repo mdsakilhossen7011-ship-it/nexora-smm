@@ -91,3 +91,23 @@ test("financial account initialization uses NULL USD balances before dual-write"
   assert.deepEqual(client.calls[1].params, ["user-id", null]);
   assert.deepEqual(client.calls[2].params, ["user-id", null]);
 });
+
+test("authenticated session lookup requires an unexpired session and active user", async () => {
+  const user = { id: "u1", status: "active", email: "a@example.com" };
+  const client = fakeClient([{ rows: [user], rowCount: 1 }]);
+  assert.equal(await auth.findAuthenticatedUser(client, "token-hash"), user);
+  assert.match(client.calls[0].sql, /JOIN users u ON u.id=s.user_id/);
+  assert.match(client.calls[0].sql, /s.token_hash=\?/);
+  assert.match(client.calls[0].sql, /s.expires_at>CURRENT_TIMESTAMP\(3\)/);
+  assert.deepEqual(client.calls[0].params, ["token-hash"]);
+});
+
+test("authenticated session lookup rejects blocked users", async () => {
+  const client = fakeClient([{ rows: [{ id: "u2", status: "blocked" }], rowCount: 1 }]);
+  assert.equal(await auth.findAuthenticatedUser(client, "blocked-token"), null);
+});
+
+test("authenticated session lookup returns null for missing or expired sessions", async () => {
+  const client = fakeClient([{ rows: [], rowCount: 0 }]);
+  assert.equal(await auth.findAuthenticatedUser(client, "expired-token"), null);
+});
