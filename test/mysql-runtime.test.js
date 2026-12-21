@@ -101,3 +101,58 @@ test("MySQL runtime cleans expired support messages and cascaded attachments", a
   assert.match(statement, /DELETE FROM ticket_messages/);
   assert.match(statement, /CURRENT_TIMESTAMP\(3\)\s*-\s*INTERVAL 1 HOUR/i);
 });
+
+
+test("MySQL runtime refuses to start background jobs before versioned migrations", async () => {
+  const calls = [];
+  let ended = false;
+  const pool = {
+    query: async sql => {
+      calls.push(sql);
+      return { rows: [], rowCount: 0 };
+    },
+    end: async () => { ended = true; }
+  };
+  const runtime = createMysqlRuntime({
+    env: {
+      MYSQL_DATABASE_URL: "mysql://test:test@127.0.0.1/nexora_test",
+      SESSION_SECRET: "nexora-runtime-startup-test-secret-at-least-32-chars",
+      NODE_ENV: "test"
+    },
+    logger: { error() {} },
+    pool
+  });
+  await assert.rejects(runtime.startBackgroundJobs(), /schema migrations are incomplete/);
+  assert.match(calls[0], /FROM schema_migrations/);
+  await runtime.close();
+  assert.equal(ended, true);
+});
+
+test("MySQL runtime starts cleanup only after the startup migration is recorded", async () => {
+  const calls = [];
+  let ended = false;
+  const pool = {
+    query: async sql => {
+      calls.push(sql);
+      if (/FROM schema_migrations/.test(sql)) {
+        return { rows: [{ version: "20261221_startup_data_backfill.sql" }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    end: async () => { ended = true; }
+  };
+  const runtime = createMysqlRuntime({
+    env: {
+      MYSQL_DATABASE_URL: "mysql://test:test@127.0.0.1/nexora_test",
+      SESSION_SECRET: "nexora-runtime-startup-test-secret-at-least-32-chars",
+      NODE_ENV: "test"
+    },
+    logger: { error() {} },
+    pool
+  });
+  await runtime.startBackgroundJobs();
+  assert.equal(calls.length, 2, "startup should check schema then run initial support cleanup");
+  assert.match(calls[1], /DELETE FROM ticket_messages/);
+  await runtime.close();
+  assert.equal(ended, true);
+});
