@@ -27,7 +27,7 @@ This is a static comparison of the PostgreSQL startup DDL in `server/index.js` w
 - Added `scripts/mysql-migrate.js` and `npm run db:mysql:migrate`.
 - The runner creates a `schema_migrations` ledger, applies only date-prefixed SQL files in `database/migrations/mysql`, records SHA-256 checksums, skips unchanged applied files, and refuses edited historical migrations.
 - MySQL DDL may auto-commit, so each SQL migration must be independently retry-safe. The runner is not a substitute for reviewing the target database or taking a backup.
-- The draft schema is deliberately excluded from automatic execution. Do not point this runner at production or Jinix until the schema has been converted into reviewed, ordered migrations and tested against an isolated restore.
+- The versioned runner now applies `20261221_initial_schema.sql` followed by the startup backfill. The initial schema migration is kept byte-for-byte aligned with the reviewed draft and bootstraps a genuinely empty disposable MySQL 8.4 database in CI. Do not point it at an existing database, Jinix, or production until the schema is reviewed against a verified data export and an explicit migration plan exists.
 
 ## Application conversion status
 
@@ -54,14 +54,15 @@ Do not apply the draft schema or data migration to Jinix or production. Do not c
 The following items above are now verified in disposable MySQL 8.4 CI and should no longer be described as pending:
 
 - The opt-in `server/mysql-runtime.js` mounts the isolated MySQL route registry and passes HTTP security tests for admin/support pages and source-file exposure.
+- The versioned migration runner now bootstraps a genuinely empty disposable MySQL database by applying the initial schema migration and then the startup backfill; repeat execution is verified as a no-op.
 - The route coverage test confirms every literal PostgreSQL `/api/` route in `server/index.js` has a matching registered MySQL route (plus generated announcement/notification routes).
-- A real-MySQL integration test now exercises health/public reads, registration, login, session persistence/logout, wallet row locking and ledger writes, selected admin read APIs, protected admin pages, and support attachment `LONGBLOB` byte-for-byte round-trip.
+- A real-MySQL integration test now exercises health/public reads, registration, login, session persistence/logout, wallet row locking and ledger writes, deposit approval/duplicate protection, withdrawal reserve/rejection refund, SMMCoder order acceptance/idempotent replay/rejection refund, FF Reseller webhook HMAC/refund/replay protection, selected admin reads and settings writes, protected admin pages, and support attachment `LONGBLOB` byte-for-byte round-trip.
 - The real-MySQL CI run for commit `41cb0eb` completed successfully with 217 tests passed, zero failed, zero skipped. Earlier real-MySQL admin-read and wallet integration runs also passed.
 
 Still not verified: all mutating financial/admin routes, order lifecycle and supplier network behavior, Google OAuth, developer API end-to-end, referral payouts, webhook replay/refunds, full column-level parity, and restore from a real Neon export.
 ## Expanded MySQL integration coverage — 2026-12-21
 
-GitHub Actions run `50736422938` completed successfully: 219 tests passed, 0 failed, 0 skipped. Its disposable MySQL 8.4 integration scenario now exercises:
+GitHub Actions run `50736920377` completed successfully: 220 tests passed, 0 failed, 0 skipped. Its disposable MySQL 8.4 integration scenario now exercises:
 
 - Deposit submission does not credit the wallet until approval; duplicate transaction IDs are rejected; approval credits exactly once.
 - Withdrawal submission reserves commission balance; rejection restores it; duplicate review is blocked.
@@ -70,4 +71,4 @@ GitHub Actions run `50736422938` completed successfully: 219 tests passed, 0 fai
 - Support attachment binary bytes round-trip through `LONGBLOB` unchanged.
 - PostgreSQL-to-MySQL table/column coverage, type-family and nullability parity, and required defaults are checked in CI.
 
-Remaining financial gaps are concurrent multi-request stress tests on a restored real dataset, full FF Reseller webhook replay and admin reconciliation, Google OAuth, supplier sync edge cases, and every remaining mutating admin endpoint.
+Remaining gaps are concurrent multi-request stress tests on a restored real dataset, FF Reseller success/completion and admin reconciliation edge cases, Google OAuth, supplier sync edge cases, and every remaining mutating admin endpoint.
