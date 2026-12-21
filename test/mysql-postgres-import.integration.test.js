@@ -66,7 +66,11 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
       [auditId, userId, ticketId, JSON.stringify({ source: "postgres", binary: true, count: 8 })]
     );
 
-    const selectedTables = ["users", "support_tickets", "ticket_messages", "support_attachments", "audit_logs"];
+    const sourceTableResult = await source.query(
+      "SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY table_name"
+    );
+    const selectedTables = sourceTableResult.rows.map(row => row.table_name);
+    assert.ok(selectedTables.length >= 18, "fixture should cover every PostgreSQL baseline table");
     const dryRun = await runImport({
       sourceUrl: process.env.POSTGRES_TEST_URL,
       mysqlUrl: targetUrl,
