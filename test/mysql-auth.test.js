@@ -204,3 +204,55 @@ test("password login creates a seven-day session only for a valid active account
   assert.equal(result.session.expires_at.toISOString(), "2026-12-28T00:00:00.000Z");
   assert.match(client.calls[1].sql, /INSERT INTO sessions/);
 });
+
+test("Google sign-in creates a user, financial accounts, and session transactionally", async () => {
+  const createdUser = { id: "google-user", email: "google@example.com", status: "active" };
+  const client = fakeClient([
+    { rows: [], rowCount: 0 },
+    { rows: [], rowCount: 0 },
+    { rows: [], rowCount: 1 },
+    { rows: [createdUser], rowCount: 1 },
+    { rows: [{ migration_state: "prepared" }], rowCount: 1 },
+    { rows: [], rowCount: 1 },
+    { rows: [], rowCount: 1 },
+    { rows: [], rowCount: 1 }
+  ]);
+  const result = await auth.googleSignIn(client, {
+    email: "google@example.com", fullName: "Google User",
+    bcrypt: { async hash() { return "random-password-hash"; } },
+    tokenHash: "google-session-hash",
+    now: new Date("2026-12-21T00:00:00.000Z")
+  });
+  assert.equal(result.status, "authenticated");
+  assert.equal(result.created, true);
+  assert.equal(result.user, createdUser);
+  assert.match(client.calls[0].sql, /FOR UPDATE/);
+  assert.match(client.calls[1].sql, /LOWER\(username\)=LOWER\(\?\)/);
+  assert.match(client.calls[2].sql, /^INSERT INTO users/);
+  assert.match(client.calls[7].sql, /INSERT INTO sessions/);
+});
+
+test("Google sign-in reuses active accounts and rejects blocked accounts", async () => {
+  const existing = { id: "existing-user", email: "google@example.com", status: "active" };
+  const activeClient = fakeClient([
+    { rows: [existing], rowCount: 1 },
+    { rows: [], rowCount: 1 }
+  ]);
+  const active = await auth.googleSignIn(activeClient, {
+    email: existing.email, fullName: "Ignored Name",
+    bcrypt: { async hash() { assert.fail("existing user must not be rehashed"); } },
+    tokenHash: "existing-session"
+  });
+  assert.equal(active.created, false);
+  assert.equal(active.user, existing);
+  assert.equal(activeClient.calls.length, 2);
+
+  const blockedClient = fakeClient([{ rows: [{ ...existing, status: "blocked" }], rowCount: 1 }]);
+  const blocked = await auth.googleSignIn(blockedClient, {
+    email: existing.email, fullName: "Blocked User",
+    bcrypt: { async hash() { assert.fail("blocked account must not be rehashed"); } },
+    tokenHash: "blocked-session"
+  });
+  assert.equal(blocked.status, "blocked");
+  assert.equal(blockedClient.calls.length, 1);
+});
