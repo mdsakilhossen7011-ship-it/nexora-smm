@@ -52,6 +52,20 @@ test("MySQL withdrawal route validates payout method and Bangladesh mobile numbe
   assert.equal(res.body.error, "Enter a valid withdrawal amount and payout number.");
 });
 
+
+test("MySQL deposit route rejects an invalid Bangladesh sender number", async () => {
+  const pool = { async query() { throw new Error("DB must not be called for invalid input"); } };
+  const routes = setup(pool);
+  const handler = routes.get("POST /api/money-requests/deposit").at(-1);
+  const res = response();
+  await handler({ body: {
+    method: "bkash", amount: 100, trxId: "TXN-123456",
+    accountNumber: "0170000000X"
+  }, user: { id: "user-1" } }, res, error => { throw error; });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, "Enter a valid sender mobile number.");
+});
+
 test("MySQL route registration preserves all existing money API paths", () => {
   const routes = setup({ async query() { return { rows: [], rowCount: 0 }; } });
   for (const key of [
