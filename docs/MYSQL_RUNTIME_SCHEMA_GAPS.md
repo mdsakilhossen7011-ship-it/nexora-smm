@@ -22,6 +22,13 @@ This is a static comparison of the PostgreSQL startup DDL in `server/index.js` w
 | Legacy SMMEXO cleanup | Intentionally not included | Review service/order references before deciding whether historical rows should be changed |
 | Full runtime parity | Not complete | Compare every runtime table, column, index, constraint, default, and seed against the complete PostgreSQL startup chain |
 
+## Versioned migration runner added
+
+- Added `scripts/mysql-migrate.js` and `npm run db:mysql:migrate`.
+- The runner creates a `schema_migrations` ledger, applies only date-prefixed SQL files in `database/migrations/mysql`, records SHA-256 checksums, skips unchanged applied files, and refuses edited historical migrations.
+- MySQL DDL may auto-commit, so each SQL migration must be independently retry-safe. The runner is not a substitute for reviewing the target database or taking a backup.
+- The draft schema is deliberately excluded from automatic execution. Do not point this runner at production or Jinix until the schema has been converted into reviewed, ordered migrations and tested against an isolated restore.
+
 ## Application conversion status
 
 - `server/index.js` still imports `Pool` from `pg` and runs PostgreSQL SQL.
