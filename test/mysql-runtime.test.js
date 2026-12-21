@@ -111,7 +111,6 @@ test("MySQL runtime refuses to start background jobs before versioned migrations
   const calls = [];
   let ended = false;
   const pool = {
-    connect: async () => ({ query: async () => ({ rows: [], rowCount: 0 }), release() {}, begin: async () => {}, commit: async () => {}, rollback: async () => {} }),
     query: async sql => {
       calls.push(sql);
       return { rows: [], rowCount: 0 };
@@ -138,10 +137,6 @@ test("MySQL runtime starts cleanup only after the startup migration is recorded"
   const calls = [];
   let ended = false;
   const pool = {
-    connect: async () => ({
-      query: async () => ({ rows: [], rowCount: 0 }),
-      begin: async () => {}, commit: async () => {}, rollback: async () => {}, release() {}
-    }),
     query: async sql => {
       calls.push(sql);
       if (/FROM schema_migrations/.test(sql)) {
