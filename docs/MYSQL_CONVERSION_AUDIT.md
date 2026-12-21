@@ -2,6 +2,16 @@
 
 Branch: `mysql-migration`
 
+## Current status — 2026-12-21
+
+- The isolated MySQL runtime and 25 route modules are implemented on this branch. Route-coverage tests verify every literal PostgreSQL `/api/` route has a MySQL counterpart; MySQL-specific modules are scanned for PostgreSQL-only SQL constructs. The original PostgreSQL `server/index.js` remains intact as the production runtime.
+- Disposable MySQL 8.4 CI has passed 235 tests, including real database auth/session, wallet, deposits/withdrawals, order charge/idempotency/refund, FF webhook replay/refund, admin settings/actions, developer API, support attachment bytes, referral and maintenance-gate scenarios.
+- The MySQL draft and applied initial migration are checked against PostgreSQL baseline/startup/migration declarations for table, column, type, nullability and foreign-key parity. The initial migration and draft are byte-for-byte aligned after whitespace/comment normalization.
+- A guarded PostgreSQL-to-MySQL importer now defaults to dry-run. A PostgreSQL 16 → MySQL 8.4 fixture import passed, verifying credentials/referral values, JSONB audit data, support attachment binary bytes, foreign keys, row counts and preservation of the migration ledger. The fixture is being expanded to cover every baseline table plus the additive USD-wallet preparation migration.
+- **Not complete:** the latest production Neon database could not be inspected because Neon returned HTTP 402 (quota exceeded). No fresh production dump is verified, no production rows have been imported, and no NEXORA Jinix MySQL database has been provisioned/tested. Live Google OAuth and supplier network checks, all write-route coverage, and final restored-data financial totals remain outstanding.
+- No Render/Neon production configuration, DNS, or live service has been changed. Do not cut over until a verified dump, Jinix restore, full regression and explicit owner approval are complete.
+
+
 This is a source-level inventory, not a claim that runtime migration is complete. It is kept separate from production and must be refreshed as conversion work lands.
 
 ## Current verified baseline
