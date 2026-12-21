@@ -45,14 +45,34 @@ test("PostgreSQL importer defaults to a non-destructive dry run", () => {
   assert.equal(options.batchSize, 250);
 });
 
+test("PostgreSQL importer refuses writes without a verified source backup", async () => {
+  let openedSource = false;
+  let openedTarget = false;
+  await assert.rejects(
+    runImport({
+      sourceUrl: "postgres://user:pass@localhost/source",
+      mysqlUrl: "mysql://user:pass@localhost/nexora_stage",
+      apply: true,
+      replaceTarget: true,
+      confirmTarget: "nexora_stage",
+      pgClientFactory: () => { openedSource = true; throw new Error("must not open source"); },
+      mysqlConnectionFactory: () => { openedTarget = true; throw new Error("must not open target"); }
+    }),
+    /create and verify a fresh PostgreSQL dump first/
+  );
+  assert.equal(openedSource, false);
+  assert.equal(openedTarget, false);
+});
+
 test("PostgreSQL importer requires explicit target confirmation for writes", () => {
   const options = parseArgs([
     "node", "scripts/mysql-import-postgres.js",
-    "--apply", "--replace-target", "--confirm-target=nexora_stage",
+    "--apply", "--replace-target", "--source-backup-verified", "--confirm-target=nexora_stage",
     "--tables=users,sessions", "--batch-size=100"
   ]);
   assert.equal(options.apply, true);
   assert.equal(options.replaceTarget, true);
+  assert.equal(options.sourceBackupVerified, true);
   assert.equal(options.confirmTarget, "nexora_stage");
   assert.deepEqual(options.tables, ["users", "sessions"]);
   assert.equal(options.batchSize, 100);
