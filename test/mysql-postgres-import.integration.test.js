@@ -193,12 +193,30 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
 
       assert.deepEqual(applied.financialTotalsVerified, ["wallet_accounts","commission_accounts","wallet_ledger","orders","money_requests","services","support_attachments"]);
 
+      const googleIdentity = {
+        iss: "https://accounts.google.com",
+        aud: "nexora-google-test-client",
+        exp: String(Math.floor(Date.now() / 1000) + 3600),
+        email_verified: true,
+        sub: "google-import-" + crypto.randomUUID(),
+        email: "google-import-" + Date.now() + "@example.invalid",
+        name: "Google Import Test"
+      };
+      let googleVerificationCalls = 0;
       const runtime = createMysqlRuntime({
         env: {
           MYSQL_DATABASE_URL: targetUrl,
           NODE_ENV: "test",
           SESSION_SECRET: "postgres-import-session-secret-at-least-32-characters",
           APP_ORIGIN: "http://localhost"
+        },
+        routeDependencies: {
+          googleClientId: "nexora-google-test-client",
+          fetchImpl: async url => {
+            googleVerificationCalls += 1;
+            assert.ok(String(url).startsWith("https://oauth2.googleapis.com/tokeninfo?id_token="));
+            return { ok: true, json: async () => ({ ...googleIdentity }) };
+          }
         },
         logger: { error() {}, info() {}, warn() {} }
       });
@@ -215,6 +233,33 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
         const meBody = await meResponse.json();
         assert.equal(meBody.user.id, userId);
         assert.equal(meBody.user.email, email);
+
+        const googlePayload = { credential: "x".repeat(200) };
+        const googleFirst = await fetch("http://127.0.0.1:" + appServer.address().port + "/api/auth/google", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(googlePayload)
+        });
+        assert.equal(googleFirst.status, 201, "verified Google account should be created in MySQL");
+        const googleFirstBody = await googleFirst.json();
+        assert.equal(googleFirstBody.user.email, googleIdentity.email);
+
+        const googleAgain = await fetch("http://127.0.0.1:" + appServer.address().port + "/api/auth/google", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(googlePayload)
+        });
+        assert.equal(googleAgain.status, 200, "existing Google account should sign in without duplicate creation");
+        assert.equal((await googleAgain.json()).created, false);
+
+        googleIdentity.aud = "wrong-client-id";
+        const googleWrongAudience = await fetch("http://127.0.0.1:" + appServer.address().port + "/api/auth/google", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(googlePayload)
+        });
+        assert.equal(googleWrongAudience.status, 401, "Google token with wrong audience must be rejected");
+        assert.equal(googleVerificationCalls, 3);
       } finally {
         await new Promise(resolve => appServer.close(resolve));
         await runtime.close();
