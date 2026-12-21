@@ -1,0 +1,89 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { registerMysqlOrderCreateRoutes } = require("../server/mysql-order-create-routes");
+
+function setup({ responses = [], overrides = {} } = {}) {
+  const routes = new Map();
+  const calls = [];
+  const app = {
+    post(path, ...handlers) { routes.set(path, handlers[handlers.length - 1]); }
+  };
+  const pool = {
+    async query(sql, params = []) {
+      calls.push({ sql, params });
+      return responses.shift() || { rows: [], rowCount: 0 };
+    },
+    async connect() { throw new Error("Unexpected transaction connection in this test."); }
+  };
+  const noop = async () => {};
+  registerMysqlOrderCreateRoutes(app, {
+    pool,
+    requireAuth: noop,
+    smmCoderRequest: noop,
+    ffResellerRequest: noop,
+    checkFFResellerUid: noop,
+    ffProviderStatus: () => "processing",
+    createFFWebhookToken: () => "test-token",
+    asyncRoute: handler => handler,
+    ...overrides
+  });
+  const res = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; }
+  };
+  return { routes, calls, res };
+}
+
+test("MySQL order creation route registers without changing the PostgreSQL application", () => {
+  const { routes } = setup();
+  assert.equal(routes.has("/api/orders"), true);
+});
+
+test("invalid order payload is rejected before any database query", async () => {
+  const { routes, calls, res } = setup();
+  await routes.get("/api/orders")({ body: {}, user: { id: "user-1" } }, res, error => { throw error; });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, "Invalid order details.");
+  assert.equal(calls.length, 0);
+});
+
+test("unavailable service is rejected before wallet or supplier activity", async () => {
+  const serviceId = "00000000-0000-4000-8000-000000000001";
+  const { routes, calls, res } = setup({
+    responses: [{ rows: [], rowCount: 0 }]
+  });
+  await routes.get("/api/orders")({
+    body: { serviceId, target: "https://example.com", quantity: 100 },
+    user: { id: "00000000-0000-4000-8000-000000000002" }
+  }, res, error => { throw error; });
+  assert.equal(res.statusCode, 404);
+  assert.equal(res.body.error, "Service unavailable.");
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /enabled=TRUE/);
+});
+
+test("invalid Free Fire UID is rejected before transaction or balance debit", async () => {
+  const serviceId = "00000000-0000-4000-8000-000000000001";
+  const { routes, calls, res } = setup({
+    responses: [{
+      rows: [{ category: "free_fire", provider_service_id: "ffreseller:diamonds" }],
+      rowCount: 1
+    }],
+    overrides: {
+      checkFFResellerUid: async () => {
+        throw Object.assign(new Error("Invalid UID"), { invalidUid: true });
+      }
+    }
+  });
+  await routes.get("/api/orders")({
+    body: { serviceId, target: "123", quantity: 100 },
+    user: { id: "00000000-0000-4000-8000-000000000002" }
+  }, res, error => { throw error; });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, "Invalid Free Fire UID. Check the UID and try again.");
+  assert.equal(calls.length, 1);
+});
