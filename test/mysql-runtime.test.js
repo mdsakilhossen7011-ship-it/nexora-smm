@@ -133,6 +133,23 @@ test("MySQL runtime refuses to start background jobs before versioned migrations
   assert.equal(ended, true);
 });
 
+test("MySQL runtime refuses startup when the initial schema migration is missing", async () => {
+  const pool = {
+    query: async () => ({
+      rows: [{ version: "20261221_startup_data_backfill.sql" }],
+      rowCount: 1
+    }),
+    connect: async () => fakeClient(),
+    end: async () => {}
+  };
+  const runtime = createMysqlRuntime({
+    env: { SESSION_SECRET: "nexora-test-session-secret-at-least-32-characters" },
+    pool
+  });
+  await assert.rejects(runtime.startBackgroundJobs(), /schema migrations are incomplete/);
+  await runtime.close();
+});
+
 test("MySQL runtime starts cleanup only after the startup migration is recorded", async () => {
   const calls = [];
   let ended = false;
