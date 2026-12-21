@@ -14,7 +14,7 @@
 
 ## Automated verification
 
-<badge color="success">238 tests passed · 0 failed · 0 skipped</badge>
+**238 tests passed · 0 failed · 0 skipped**
 
 GitHub Actions run [50741825997](https://github.com/mdsakilhossen7011-ship-it/nexora-smm/actions/runs/50741825997), commit `f6cd03a32cfa9cfb9742f329f8f7cccf071791a3`, completed successfully against disposable PostgreSQL 16 and MySQL 8.4 services.
 
