@@ -121,11 +121,29 @@ function registerMysqlMoneyRoutes(app, { pool, requireAuth, requireAdmin }) {
     }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Enter a valid USDT rate and receiving details." });
     const v = parsed.data;
-    await pool.query(
-      "INSERT INTO crypto_payment_settings(id,bep20_address,binance_pay_id,usdt_bdt_rate,updated_at,updated_by) VALUES(TRUE,?,?,?,CURRENT_TIMESTAMP(3),?) ON DUPLICATE KEY UPDATE bep20_address=VALUES(bep20_address),binance_pay_id=VALUES(binance_pay_id),usdt_bdt_rate=VALUES(usdt_bdt_rate),updated_at=CURRENT_TIMESTAMP(3),updated_by=VALUES(updated_by)",
-      [v.bep20_address, v.binance_pay_id, v.usdt_bdt_rate, req.user.id]
-    );
-    return res.json({ ok: true });
+    const client = await pool.connect();
+    try {
+      await client.begin();
+      await client.query(
+        "INSERT INTO crypto_payment_settings(id,bep20_address,binance_pay_id,usdt_bdt_rate,updated_at,updated_by) VALUES(TRUE,?,?,?,CURRENT_TIMESTAMP(3),?) ON DUPLICATE KEY UPDATE bep20_address=VALUES(bep20_address),binance_pay_id=VALUES(binance_pay_id),usdt_bdt_rate=VALUES(usdt_bdt_rate),updated_at=CURRENT_TIMESTAMP(3),updated_by=VALUES(updated_by)",
+        [v.bep20_address, v.binance_pay_id, v.usdt_bdt_rate, req.user.id]
+      );
+      await client.query(
+        "INSERT INTO audit_logs(id,actor_id,action,entity_type,details) VALUES(UUID(),?,'crypto_payment_settings_updated','crypto_payment_settings',?)",
+        [req.user.id, JSON.stringify({
+          bep20_configured: Boolean(v.bep20_address),
+          binance_pay_configured: Boolean(v.binance_pay_id),
+          usdt_bdt_rate: v.usdt_bdt_rate
+        })]
+      );
+      await client.commit();
+      return res.json({ ok: true });
+    } catch (error) {
+      try { await client.rollback(); } catch {}
+      throw error;
+    } finally {
+      client.release();
+    }
   }));
 
   app.get("/api/public/money-limits", asyncRoute(async (_req, res) => {
