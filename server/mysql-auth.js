@@ -76,6 +76,39 @@ async function findLoginUser(client, login) {
   return result.rows[0] || null;
 }
 
+// Caller must wrap registration in a transaction so user, financial accounts,
+// and session are committed or rolled back together.
+async function registerUser(client, userInput, tokenHash, now = new Date()) {
+  const referrer = userInput.referralCode
+    ? await findActiveReferrer(client, userInput.referralCode)
+    : null;
+  if (userInput.referralCode && !referrer) {
+    const error = new Error("This referral code is invalid or inactive.");
+    error.code = "INVALID_REFERRAL_CODE";
+    throw error;
+  }
+  const user = await insertUserReturning(client, {
+    ...userInput,
+    referredBy: referrer?.id || null
+  });
+  await initializeUserFinancialAccounts(client, user.id);
+  const session = await createSession(client, user.id, tokenHash, now);
+  return { user, session };
+}
+
+async function createPasswordSession(client, { login, password, bcrypt, tokenHash, now = new Date() }) {
+  if (!bcrypt || typeof bcrypt.compare !== "function") {
+    throw new TypeError("Password authentication requires bcrypt.compare.");
+  }
+  const user = await findLoginUser(client, login);
+  if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+    return { status: "invalid_credentials" };
+  }
+  if (user.status !== "active") return { status: "blocked", user };
+  const session = await createSession(client, user.id, tokenHash, now);
+  return { status: "authenticated", user, session };
+}
+
 function extractSessionToken(headers = {}) {
   const bearer = headers.authorization?.startsWith("Bearer ")
     ? headers.authorization.slice(7)
