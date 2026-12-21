@@ -76,6 +76,15 @@ async function findLoginUser(client, login) {
   return result.rows[0] || null;
 }
 
+async function findAuthenticatedUser(client, tokenHash) {
+  const result = await client.query(
+    "SELECT u.id,u.full_name,u.username,u.email,u.phone,u.role,u.status,u.created_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>CURRENT_TIMESTAMP(3) LIMIT 1",
+    [tokenHash]
+  );
+  const user = result.rows[0] || null;
+  return user && user.status === "active" ? user : null;
+}
+
 async function deleteSession(client, tokenHash) {
   const result = await client.query("DELETE FROM sessions WHERE token_hash=?", [tokenHash]);
   return result.rowCount;
