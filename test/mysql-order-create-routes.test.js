@@ -139,3 +139,31 @@ test("replayed order request ID returns the existing order without charging or r
   assert.equal(calls.length, 2);
   assert.match(calls[1].sql, /SELECT id,status,charge_minor,created_at FROM orders/);
 });
+
+test("Free Fire service without a verified FF Reseller route is rejected before wallet debit", async () => {
+  const serviceId = "00000000-0000-4000-8000-000000000001";
+  const { routes, calls, res } = setup({
+    responses: [{
+      rows: [{ category: "free_fire", provider_service_id: "unknown-provider:123" }],
+      rowCount: 1
+    }],
+    transactionResponses: [
+      { rows: [], rowCount: 0 },
+      { rows: [{
+        id: serviceId, category: "free_fire",
+        provider_service_id: "unknown-provider:123",
+        min_quantity: 100, max_quantity: 1000,
+        price_per_1000_minor: "5000", cost_per_1000_minor: "1000"
+      }], rowCount: 1 }
+    ]
+  });
+
+  await routes.get("/api/orders")({
+    body: { serviceId, target: "123456789", quantity: 100 },
+    user: { id: "00000000-0000-4000-8000-000000000002" }
+  }, res, error => { throw error; });
+
+  assert.equal(res.statusCode, 503);
+  assert.match(res.body.error, /no verified FF Reseller supplier route/i);
+  assert.equal(calls.some(call => /wallet_accounts|wallet_ledger|INSERT INTO orders/i.test(call.sql)), false);
+});
