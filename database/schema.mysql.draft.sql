@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   CONSTRAINT sessions_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE INDEX IF NOT EXISTS users_referred_by_idx ON users(referred_by);
+
 CREATE TABLE IF NOT EXISTS referral_settings (
   id BOOLEAN PRIMARY KEY DEFAULT TRUE,
   commission_percent DECIMAL(5,2) NOT NULL DEFAULT 5.00,
