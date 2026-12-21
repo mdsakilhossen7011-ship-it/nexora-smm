@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { registerMysqlOrderCreateRoutes } = require("../server/mysql-order-create-routes");
 
-function setup({ responses = [], overrides = {} } = {}) {
+function setup({ responses = [], transactionResponses = [], overrides = {} } = {}) {
   const routes = new Map();
   const calls = [];
   const app = {
@@ -15,7 +15,15 @@ function setup({ responses = [], overrides = {} } = {}) {
       calls.push({ sql, params });
       return responses.shift() || { rows: [], rowCount: 0 };
     },
-    async connect() { throw new Error("Unexpected transaction connection in this test."); }
+    async connect() {
+      return {
+        async begin() {}, async commit() {}, async rollback() {}, release() {},
+        async query(sql, params = []) {
+          calls.push({ sql, params, transaction: true });
+          return transactionResponses.shift() || { rows: [], rowCount: 0 };
+        }
+      };
+    }
   };
   const noop = async () => {};
   registerMysqlOrderCreateRoutes(app, {
@@ -54,7 +62,8 @@ test("invalid order payload is rejected before any database query", async () => 
 test("unavailable service is rejected before wallet or supplier activity", async () => {
   const serviceId = "00000000-0000-4000-8000-000000000001";
   const { routes, calls, res } = setup({
-    responses: [{ rows: [], rowCount: 0 }]
+    responses: [{ rows: [], rowCount: 0 }],
+    transactionResponses: [{ rows: [], rowCount: 0 }, { rows: [], rowCount: 0 }]
   });
   await routes.get("/api/orders")({
     body: { serviceId, target: "https://example.com", quantity: 100 },
@@ -62,8 +71,9 @@ test("unavailable service is rejected before wallet or supplier activity", async
   }, res, error => { throw error; });
   assert.equal(res.statusCode, 404);
   assert.equal(res.body.error, "Service unavailable.");
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 3);
   assert.match(calls[0].sql, /enabled=TRUE/);
+  assert.match(calls[2].sql, /enabled=TRUE/);
 });
 
 test("invalid Free Fire UID is rejected before transaction or balance debit", async () => {
