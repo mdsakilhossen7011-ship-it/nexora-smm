@@ -146,6 +146,7 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
       batchSize: 2,
       apply: true,
       replaceTarget: true,
+      sourceBackupVerified: true,
       confirmTarget: targetName
     });
     assert.equal(applied.applied, true);
