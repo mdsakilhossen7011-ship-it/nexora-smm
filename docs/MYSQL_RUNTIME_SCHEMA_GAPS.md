@@ -54,15 +54,15 @@ Do not apply the draft schema or data migration to Jinix or production. Do not c
 The following items above are now verified in disposable MySQL 8.4 CI and should no longer be described as pending:
 
 - The opt-in `server/mysql-runtime.js` mounts the isolated MySQL route registry and passes HTTP security tests for admin/support pages and source-file exposure.
-- The versioned migration runner now bootstraps a genuinely empty disposable MySQL database by applying the initial schema migration and then the startup backfill; repeat execution is verified as a no-op.
+- The versioned migration runner now bootstraps a genuinely empty disposable MySQL database by applying the initial schema migration and then the startup backfill; repeat execution is verified as a no-op. The runtime refuses to start its background jobs until the startup backfill migration is recorded.
 - The route coverage test confirms every literal PostgreSQL `/api/` route in `server/index.js` has a matching registered MySQL route (plus generated announcement/notification routes).
-- A real-MySQL integration test now exercises health/public reads, registration, login, session persistence/logout, wallet row locking and ledger writes, deposit approval/duplicate protection, withdrawal reserve/rejection refund, SMMCoder order acceptance/idempotent replay/rejection refund, FF Reseller webhook HMAC/refund/replay protection, selected admin reads and settings writes, protected admin pages, and support attachment `LONGBLOB` byte-for-byte round-trip.
+- A real-MySQL integration test now exercises health/public reads, registration, login, session persistence/logout, wallet row locking and ledger writes, deposit approval/duplicate protection, withdrawal reserve/rejection refund, SMMCoder order acceptance/idempotent replay/rejection refund, FF Reseller webhook HMAC/refund/replay protection, selected admin reads and settings writes, protected admin pages, and support attachment `LONGBLOB` byte-for-byte round-trip. Schema checks verify InnoDB engines, foreign/check constraints, required indexes, and referral uniqueness; a dialect guard scans all isolated MySQL modules for PostgreSQL-only SQL.
 - The latest real-MySQL CI run `50736920377` completed successfully with 220 tests passed, zero failed, zero skipped.
 
 Still not verified: every mutating financial/admin route, concurrent multi-request stress, live supplier network behavior and FF success/completion reconciliation, Google OAuth, developer API end-to-end, referral payouts, full index/constraint/FK/collation parity, and restore from a real Neon export.
 ## Expanded MySQL integration coverage — 2026-12-21
 
-GitHub Actions run `50736920377` completed successfully: 220 tests passed, 0 failed, 0 skipped. Its disposable MySQL 8.4 integration scenario now exercises:
+GitHub Actions run `50737554561` completed successfully: 225 tests passed, 0 failed, 0 skipped. Its disposable MySQL 8.4 integration scenario now exercises:
 
 - Deposit submission does not credit the wallet until approval; duplicate transaction IDs are rejected; approval credits exactly once.
 - Withdrawal submission reserves commission balance; rejection restores it; duplicate review is blocked.
