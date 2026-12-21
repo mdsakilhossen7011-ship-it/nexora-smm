@@ -177,6 +177,10 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
 
       assert.deepEqual(applied.financialTotalsVerified, ["wallet_accounts","commission_accounts","wallet_ledger","orders","money_requests","services","support_attachments"]);
 
+      const [currencyRows] = await verify.query("SELECT usd_to_bdt_rate FROM platform_currency_settings WHERE id=TRUE");
+      assert.equal(currencyRows.length, 1);
+      assert.equal(Number(currencyRows[0].usd_to_bdt_rate), 128, "USD/BDT platform rate should survive import");
+
       const [migrationRows] = await verify.query("SELECT COUNT(*) AS total FROM schema_migrations");
       assert.equal(Number(migrationRows[0].total), 2, "import must preserve the target migration ledger");
     } finally {
