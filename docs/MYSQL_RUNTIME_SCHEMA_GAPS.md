@@ -49,3 +49,13 @@ This is a static comparison of the PostgreSQL startup DDL in `server/index.js` w
 ## Safety boundary
 
 Do not apply the draft schema or data migration to Jinix or production. Do not change Render, Neon, the main branch, production environment variables, DNS, or live data during this migration work. Keep the current PostgreSQL production app untouched until backup, restore, parity, and regression checks are complete.
+## Updated verification — 2026-12-21
+
+The following items above are now verified in disposable MySQL 8.4 CI and should no longer be described as pending:
+
+- The opt-in `server/mysql-runtime.js` mounts the isolated MySQL route registry and passes HTTP security tests for admin/support pages and source-file exposure.
+- The route coverage test confirms every literal PostgreSQL `/api/` route in `server/index.js` has a matching registered MySQL route (plus generated announcement/notification routes).
+- A real-MySQL integration test now exercises health/public reads, registration, login, session persistence/logout, wallet row locking and ledger writes, selected admin read APIs, protected admin pages, and support attachment `LONGBLOB` byte-for-byte round-trip.
+- The real-MySQL CI run for commit `41cb0eb` completed successfully with 217 tests passed, zero failed, zero skipped. Earlier real-MySQL admin-read and wallet integration runs also passed.
+
+Still not verified: all mutating financial/admin routes, order lifecycle and supplier network behavior, Google OAuth, developer API end-to-end, referral payouts, webhook replay/refunds, full column-level parity, and restore from a real Neon export.
