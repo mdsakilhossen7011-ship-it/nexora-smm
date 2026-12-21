@@ -199,6 +199,34 @@ function registerMysqlAuthRoutes(app, dependencies = {}) {
     }
   }));
 
+  const requireAuth = auth.createRequireAuth(pool, hashToken);
+
+  app.get("/api/me", requireAuth, asyncRoute(async (req, res) => {
+    const result = await pool.query(
+      "SELECT u.id,u.full_name,u.username,u.email,u.phone,u.role,u.created_at,w.balance_minor,w.total_spent_minor,w.balance_usd_minor,w.total_spent_usd_minor,COALESCE(p.migration_state,'not_prepared') AS currency_migration_state,COALESCE(p.usd_to_bdt_rate,128) AS usd_to_bdt_rate,(SELECT COUNT(*) FROM orders o WHERE o.user_id=u.id AND o.status='completed') AS completed_orders FROM users u JOIN wallet_accounts w ON w.user_id=u.id LEFT JOIN platform_currency_settings p ON p.id=TRUE WHERE u.id=?",
+      [req.user.id]
+    );
+    return res.json({ user: result.rows[0] });
+  }));
+
+  app.patch("/api/me", requireAuth, asyncRoute(async (req, res) => {
+    const parsed = z.object({
+      fullName: z.string().trim().min(2).max(120),
+      phone: z.string().trim().max(32).optional().default("")
+    }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Enter a valid name and phone number." });
+    const phone = parsed.data.phone || null;
+    await pool.query(
+      "UPDATE users SET full_name=?,phone=?,updated_at=CURRENT_TIMESTAMP(3) WHERE id=?",
+      [parsed.data.fullName, phone, req.user.id]
+    );
+    const updated = await pool.query(
+      "SELECT id,full_name,username,email,phone,role,created_at FROM users WHERE id=? LIMIT 1",
+      [req.user.id]
+    );
+    return res.json({ user: updated.rows[0] });
+  }));
+
   app.post("/api/auth/logout", asyncRoute(async (req, res) => {
     const raw = auth.extractSessionToken(req.headers);
     if (raw) {
@@ -211,7 +239,7 @@ function registerMysqlAuthRoutes(app, dependencies = {}) {
       .json({ ok: true });
   }));
 
-  return { requireAuth: auth.createRequireAuth(pool, hashToken) };
+  return { requireAuth };
 }
 
 module.exports = { registerMysqlAuthRoutes };
