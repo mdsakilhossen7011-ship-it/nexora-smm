@@ -26,7 +26,7 @@ function registerMysqlAdminFfReconciliationRoute(app, { pool, requireAuth, requi
       "SELECT status,payload,created_at FROM ff_reseller_webhook_events WHERE order_id=? ORDER BY created_at DESC LIMIT 20",
       [order.id]
     );
-    const origin = String(appOrigin).split(",")[0].replace(/\\/+$/, "");
+    const origin = String(appOrigin).split(",")[0].replace(/\/+$/, "");
     const callbackUrl = origin + "/api/webhooks/ff-reseller?token=" + webhookToken(order.provider_order_id);
     return res.set("Cache-Control", "no-store").json({ order, events: events.rows, callbackUrl });
   }));
