@@ -29,7 +29,7 @@ test("MySQL admin settings routes register maintenance, currency, platform curre
   for (const key of [
     "GET /api/admin/maintenance", "PUT /api/admin/maintenance",
     "GET /api/admin/currency", "PUT /api/admin/currency",
-    "GET /api/admin/platform-currency", "PUT /api/admin/platform-currency",
+    "GET /api/platform-currency", "GET /api/admin/platform-currency", "PUT /api/admin/platform-currency",
     "GET /api/admin/system"
   ]) assert.ok(routes.has(key), "missing " + key);
 });
@@ -69,4 +69,30 @@ test("invalid exchange rate is rejected before opening a transaction", async () 
   await handler({ body: { usdToBdtRate: 0 }, user: { id: "admin" } }, res, error => { throw error; });
   assert.equal(res.statusCode, 400);
   assert.match(res.body.error, /valid USD to BDT rate/);
+});
+
+test("public platform currency endpoint returns safe defaults before preparation", async () => {
+  const pool = { async query() { const error = new Error("table missing"); error.code = "ER_NO_SUCH_TABLE"; throw error; } };
+  const handler = setup(pool).get("GET /api/platform-currency").at(-1);
+  const res = response();
+  await handler({}, res, error => { throw error; });
+  assert.deepEqual(res.body, { currency: {
+    wallet_currency: "BDT", target_currency: "USD", usd_to_bdt_rate: 128,
+    migration_state: "not_prepared", live: false
+  }});
+  assert.equal(res.headers["Cache-Control"], "no-store");
+});
+
+test("public platform currency endpoint returns prepared settings when available", async () => {
+  const pool = { async query() { return { rows: [{
+    wallet_currency: "BDT", target_currency: "USD", usd_to_bdt_rate: "130",
+    migration_state: "prepared"
+  }], rowCount: 1 }; } };
+  const handler = setup(pool).get("GET /api/platform-currency").at(-1);
+  const res = response();
+  await handler({}, res, error => { throw error; });
+  assert.deepEqual(res.body.currency, {
+    wallet_currency: "BDT", target_currency: "USD", usd_to_bdt_rate: 130,
+    migration_state: "prepared", live: false
+  });
 });
