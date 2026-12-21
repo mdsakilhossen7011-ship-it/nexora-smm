@@ -6,7 +6,7 @@ const { registerMysqlMoneyRoutes } = require("../server/mysql-money-routes");
 
 function setup(pool) {
   const routes = new Map();
-  const app = {\n    post(path, ...handlers) { routes.set("POST " + path, handlers); },\n    get(path, ...handlers) { routes.set("GET " + path, handlers); }\n  };
+  const app = {\n    post(path, ...handlers) { routes.set("POST " + path, handlers); },\n    get(path, ...handlers) { routes.set("GET " + path, handlers); },\n    put(path, ...handlers) { routes.set("PUT " + path, handlers); }\n  };
   const pass = (_req, _res, next) => next();
   registerMysqlMoneyRoutes(app, { pool, requireAuth: pass, requireAdmin: pass });
   return routes;
