@@ -257,3 +257,39 @@ test("Google sign-in reuses active accounts and rejects blocked accounts", async
   assert.equal(blocked.status, "blocked");
   assert.equal(blockedClient.calls.length, 1);
 });
+
+
+test("admin middleware returns 403 for authenticated non-admin users", async () => {
+  const requireAdmin = auth.createRequireAdmin((_req, _res, next) => {
+    _req.user = { id: "u1", role: "user" };
+    next();
+  });
+  const response = {
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; }
+  };
+  let nextCalled = false;
+  await requireAdmin({}, response, () => { nextCalled = true; });
+  assert.equal(response.statusCode, 403);
+  assert.deepEqual(response.body, { error: "Administrator access required." });
+  assert.equal(nextCalled, false);
+});
+
+test("admin middleware passes an authenticated administrator", async () => {
+  const requireAdmin = auth.createRequireAdmin((_req, _res, next) => {
+    _req.user = { id: "admin-1", role: "admin" };
+    next();
+  });
+  let nextCalled = false;
+  await requireAdmin({}, {}, () => { nextCalled = true; });
+  assert.equal(nextCalled, true);
+});
+
+test("admin middleware propagates authentication errors", async () => {
+  const failure = new Error("session lookup failed");
+  const requireAdmin = auth.createRequireAdmin((_req, _res, next) => next(failure));
+  let received;
+  await requireAdmin({}, {}, error => { received = error; });
+  assert.equal(received, failure);
+});
