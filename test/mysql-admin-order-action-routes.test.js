@@ -77,3 +77,38 @@ test("cancel-refund only allows pending orders and commits a refund audit", asyn
   assert.ok(calls.some(x => typeof x === "object" && /INSERT INTO audit_logs/.test(x.sql)));
   assert.ok(calls.includes("COMMIT"));
 });
+
+
+test("social status refund credits the wallet and updates the locked order atomically", async () => {
+  const calls = [];
+  const client = transactionClient(calls, [{
+    id: "o4", user_id: "u1", charge_minor: "750", charge_usd_minor: "500",
+    usd_to_bdt_rate_applied: "150", status: "processing", category: "facebook"
+  }]);
+  const handler = setup({ async connect() { return client; } }).get("POST /api/admin/orders/:id/social-status").at(-1);
+  const res = response();
+  await handler({ params: { id: "o4" }, user: { id: "admin" }, body: { status: "refunded", reason: "Supplier could not deliver" } }, res, error => { throw error; });
+  assert.equal(res.body.status, "refunded");
+  assert.equal(res.body.refunded_minor, "750");
+  assert.ok(calls.some(x => typeof x === "object" && /FOR UPDATE/.test(x.sql)));
+  assert.ok(calls.some(x => typeof x === "object" && /UPDATE commission_accounts/.test(x.sql)));
+  assert.ok(calls.some(x => typeof x === "object" && /INSERT INTO wallet_ledger/.test(x.sql)));
+  assert.ok(calls.some(x => typeof x === "object" && /UPDATE orders/.test(x.sql)));
+  assert.ok(calls.includes("COMMIT"));
+});
+
+test("cancel-refund returns the full charge and marks the pending order refunded", async () => {
+  const calls = [];
+  const client = transactionClient(calls, [{
+    id: "o5", user_id: "u1", charge_minor: "1200", charge_usd_minor: null,
+    usd_to_bdt_rate_applied: null, status: "pending"
+  }]);
+  const handler = setup({ async connect() { return client; } }).get("POST /api/admin/orders/:id/cancel-refund").at(-1);
+  const res = response();
+  await handler({ params: { id: "o5" }, user: { id: "admin" }, body: { reason: "Customer asked to cancel" } }, res, error => { throw error; });
+  assert.equal(res.body.status, "refunded");
+  assert.equal(res.body.refunded_minor, "1200");
+  assert.ok(calls.some(x => typeof x === "object" && /UPDATE commission_accounts/.test(x.sql)));
+  assert.ok(calls.some(x => typeof x === "object" && /INSERT INTO wallet_ledger/.test(x.sql)));
+  assert.ok(calls.includes("COMMIT"));
+});
