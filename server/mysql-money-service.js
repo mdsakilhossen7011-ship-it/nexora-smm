@@ -67,8 +67,8 @@ async function submitDeposit(pool, {
   });
 }
 
-// Reserve commission funds when a withdrawal is submitted. The wallet/deposit
-// balance is intentionally not withdrawable, matching the existing API rule.
+// Match the existing PostgreSQL behavior: commission balances are reserved only
+// in dual-write USD mode. In legacy BDT mode the request is recorded without a debit.
 async function submitWithdrawal(pool, {
   userId, method, amountMinor, accountNumber, minimumWithdrawalMinor
 }) {
@@ -104,10 +104,12 @@ async function submitWithdrawal(pool, {
       accountNumber, amountCurrency: "BDT", debitedUsdMinor: usdAmount?.toString() ?? null,
       usdToBdtRateApplied: rate
     });
-    await applyBalanceDelta(client, {
-      accountType: "commission", userId, balanceDeltaMinor: (-amount).toString(),
-      usdBalanceDeltaMinor: usdAmount == null ? null : (-usdAmount).toString()
-    });
+    if (dualWrite) {
+      await applyBalanceDelta(client, {
+        accountType: "commission", userId, balanceDeltaMinor: (-amount).toString(),
+        usdBalanceDeltaMinor: (-usdAmount).toString()
+      });
+    }
     return request;
   });
 }
@@ -154,7 +156,7 @@ async function reviewMoneyRequest(pool, {
       });
     }
 
-    if (decision === "rejected" && request.request_type === "withdrawal") {
+    if (decision === "rejected" && request.request_type === "withdrawal" && dualWrite) {
       await initializeUserFinancialAccounts(client, request.user_id);
       const usd = request.debited_usd_minor == null ? null : toBigInt(request.debited_usd_minor, "debited USD");
       if (dualWrite && (usd == null || request.usd_to_bdt_rate_applied == null)) {
