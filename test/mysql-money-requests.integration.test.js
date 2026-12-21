@@ -174,7 +174,8 @@ test("MySQL 8 concurrent admin reviews serialize on the money-request row", {
     assert.equal(locked.status, "pending");
 
     await second.beginTransaction();
-    const secondReview = money.lockPendingMoneyRequest(secondClient, "00000000-0000-4000-8000-000000000001");
+    const secondReview = money.lockPendingMoneyRequest(secondClient, "00000000-0000-4000-8000-000000000001")
+      .then(value => ({ value }), error => ({ error }));
     await new Promise(resolve => setTimeout(resolve, 150));
     await money.markMoneyRequestReviewed(firstClient, {
       requestId: locked.id,
@@ -184,7 +185,8 @@ test("MySQL 8 concurrent admin reviews serialize on the money-request row", {
     });
     await first.commit();
 
-    await assert.rejects(secondReview, { code: "MONEY_REQUEST_ALREADY_REVIEWED" });
+    const secondReviewResult = await secondReview;
+    assert.equal(secondReviewResult.error && secondReviewResult.error.code, "MONEY_REQUEST_ALREADY_REVIEWED");
     await second.rollback();
     const [rows] = await first.execute(
       "SELECT status,reviewed_by,review_note FROM money_requests WHERE id=?",
