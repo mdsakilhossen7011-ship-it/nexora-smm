@@ -190,6 +190,22 @@ async function deleteSession(client, tokenHash) {
   return result.rowCount;
 }
 
+
+function createRequireAdmin(requireAuth) {
+  if (typeof requireAuth !== "function") {
+    throw new TypeError("Admin middleware requires the MySQL authentication middleware.");
+  }
+  return function requireAdmin(req, res, next) {
+    return requireAuth(req, res, error => {
+      if (error) return next(error);
+      if (!req.user || req.user.role !== "admin") {
+        return res.status(403).json({ error: "Administrator access required." });
+      }
+      return next();
+    });
+  };
+}
+
 module.exports = {
   findGoogleUserForUpdate,
   usernameExists,
@@ -204,5 +220,6 @@ module.exports = {
   createPasswordSession,
   extractSessionToken,
   createRequireAuth,
+  createRequireAdmin,
   deleteSession
 };
