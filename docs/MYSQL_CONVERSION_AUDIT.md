@@ -51,7 +51,7 @@ This is a source-level inventory, not a claim that runtime migration is complete
 
 - Do not execute `database/schema.mysql.draft.sql` or the MySQL migration runner against production.
 - The current MySQL draft has 25 `CREATE TABLE IF NOT EXISTS` definitions, but it is not yet an approved complete production schema.
-- The MySQL migration runner applies only date-prefixed files in `database/migrations/mysql`; the draft schema is deliberately excluded.
+- The MySQL migration runner applies date-prefixed files in `database/migrations/mysql`, including `20261221_initial_schema.sql` (kept byte-for-byte aligned with the draft schema) and `20261221_startup_data_backfill.sql`. It bootstraps an empty disposable MySQL database in CI; do not run it against an existing Jinix or production database without a reviewed data/upgrade plan.
 - No Jinix database import, production environment change, DNS change, or production deployment is authorized by this audit.
 ## Latest branch verification (2026-12-21)
 
@@ -67,7 +67,7 @@ This is a source-level inventory, not a claim that runtime migration is complete
 - The MySQL runtime registers 25 isolated MySQL route modules, including the admin currency preview endpoint. A runtime smoke test constructs the full Express app with a fake pool and verifies route registration.
 - Restored the original Free Fire artwork proxy endpoints, Android WebView script headers, maintenance-mode gate, and protected administrator/support pages.
 - Replaced unrestricted root-directory static serving with an explicit public asset allowlist. Automated HTTP tests verify /admin.html redirects signed-out visitors, /support-admin.html returns 401, and server source files and package.json are not served.
-- GitHub Actions run https://github.com/mdsakilhossen7011-ship-it/nexora-smm/actions/runs/50736486424 completed successfully: 219 tests passed, 0 failed, 0 skipped. Disposable MySQL 8.4 now exercises the runtime and selected real financial/admin workflows; full restored-production-data regression remains outstanding.
+- GitHub Actions run https://github.com/mdsakilhossen7011-ship-it/nexora-smm/actions/runs/50736920377 completed successfully: 220 tests passed, 0 failed, 0 skipped. Disposable MySQL 8.4 now exercises the runtime, deposits/withdrawals, SMMCoder order lifecycle, FF Reseller webhook refund/replay, selected admin writes, schema bootstrap and attachment bytes; full restored-production-data regression remains outstanding.
 - A read-only attempt to inspect the NEXORA Neon production branch again returned HTTP 402 (quota exceeded). No data export or import has been verified. No Jinix MySQL database is provisioned for NEXORA.
 
 ## Remaining release blockers
@@ -79,10 +79,10 @@ This is a source-level inventory, not a claim that runtime migration is complete
 5. Keep Render/Neon production unchanged until all checks pass and the owner explicitly approves cutover.
 ## Updated integration verification — 2026-12-21
 
-- Latest CI run `50736486424` for commit `c80cf33` passed: 219 tests, 0 failures, 0 skipped. It runs against disposable MySQL 8.4.
-- Real-MySQL coverage now includes schema apply twice + repeatable startup migration + versioned migration runner idempotency; public endpoints; user registration/login/session/logout; wallet row lock, balance update and ledger insertion; deposit approval/duplicate protection; withdrawal reserve/rejection refund; order supplier acceptance/idempotent replay/rejection refund; support attachment byte round-trip; 19 admin read endpoints, money/payment/crypto settings writes, and protected admin pages.
+- Latest CI run `50736920377` for commit `18d1c4d` passed: 220 tests, 0 failures, 0 skipped. It runs against disposable MySQL 8.4.
+- Real-MySQL coverage now includes empty-database schema bootstrap + repeatable startup migration + versioned migration runner idempotency; public endpoints; user registration/login/session/logout; wallet row lock, balance update and ledger insertion; deposit approval/duplicate protection; withdrawal reserve/rejection refund; SMMCoder order acceptance/idempotent replay/rejection refund; FF Reseller webhook HMAC/refund/replay protection; support attachment byte round-trip; admin read endpoints, money/payment/crypto settings writes, and protected admin pages.
 - `test/mysql-route-coverage.test.js` checks all literal PostgreSQL `/api/` route declarations against the MySQL route modules and runtime, including generated announcement/notification paths.
-- This is still partial endpoint coverage. It does not certify every write path, live supplier API/webhook, Google OAuth, or the restored production dataset.
+- This is still partial endpoint coverage. It does not certify every write path, live supplier API connectivity, Google OAuth, or the restored production dataset.
 ## Latest end-to-end MySQL 8.4 verification — 2026-12-21
 
 - GitHub Actions run `50736486424` completed successfully with 219 tests passed, 0 failed, and 0 skipped.
