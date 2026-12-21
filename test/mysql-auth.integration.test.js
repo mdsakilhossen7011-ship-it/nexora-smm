@@ -65,6 +65,13 @@ test("MySQL 8 auth/session helpers against real temporary tables", {
     assert.equal(sessionUser.id, created.id);
     const authenticated = await auth.findAuthenticatedUser(client, "session-hash");
     assert.equal(authenticated.id, created.id);
+    const middleware = auth.createRequireAuth({ query: client.query.bind(client) }, token => token);
+    const req = { headers: { cookie: "nexora_session=session-hash" } };
+    let middlewareNext = false;
+    const res = { status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } };
+    await middleware(req, res, () => { middlewareNext = true; });
+    assert.equal(middlewareNext, true);
+    assert.equal(req.user.id, created.id);
     assert.equal(await auth.deleteSession(client, "session-hash"), 1);
     assert.equal(await auth.findAuthenticatedUser(client, "session-hash"), null);
   } finally {
