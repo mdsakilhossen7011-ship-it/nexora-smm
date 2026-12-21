@@ -90,6 +90,37 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       const [seedRows] = await connection.execute("SELECT COUNT(*) AS total FROM `" + table + "`");
       assert.equal(Number(seedRows[0].total), expectedCount, "Expected exactly one safe singleton seed in " + table);
     }
+
+    // Exercise the separate, idempotent startup data migration on disposable rows.
+    await connection.execute(
+      "INSERT INTO users (id,full_name,username,email,password_hash,referral_code) VALUES " +
+      "('11111111-1111-4111-8111-111111111111','Test Null Referral','test_ref_null','test-ref-null@example.invalid','x',NULL)," +
+      "('22222222-2222-4222-8222-222222222222','Test Kept Referral','test_ref_keep','test-ref-keep@example.invalid','x','KEEP-ME')"
+    );
+    const startupSql = await fs.readFile(
+      path.join(__dirname, "../database/migrations/mysql/20261221_startup_data_backfill.sql"),
+      "utf8"
+    );
+    const startupStatements = startupSql
+      .replace(/^\\s*--.*$/gm, "")
+      .split(";")
+      .map(statement => statement.trim())
+      .filter(Boolean);
+    for (let pass = 1; pass <= 2; pass += 1) {
+      for (const statement of startupStatements) {
+        await connection.query(statement);
+      }
+    }
+    const [referralRows] = await connection.execute(
+      "SELECT id, referral_code FROM users WHERE id IN (?,?) ORDER BY id",
+      ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"]
+    );
+    assert.equal(referralRows[0].referral_code, "NX1111111111");
+    assert.equal(referralRows[1].referral_code, "KEEP-ME", "Existing referral codes must never be overwritten");
+    const [ffRows] = await connection.execute(
+      "SELECT COUNT(*) AS total FROM services WHERE category='free_fire' AND LOWER(name) IN ('25 diamonds','50 diamonds','100 diamonds','210 diamonds','530 diamonds','1,060 diamonds')"
+    );
+    assert.equal(Number(ffRows[0].total), 6, "Free Fire package migration must be idempotent");
   } finally {
     await connection.end();
   }
