@@ -59,16 +59,16 @@ The following items above are now verified in disposable MySQL 8.4 CI and should
 - A real-MySQL integration test now exercises health/public reads, registration, login, session persistence/logout, wallet row locking and ledger writes, deposit approval/duplicate protection, withdrawal reserve/rejection refund, SMMCoder order acceptance/idempotent replay/rejection refund, FF Reseller webhook HMAC/refund/replay protection, developer API key create/use/revoke, Google sign-in identity/session with a mocked tokeninfo response, referral profile and admin growth settings, selected admin reads and settings writes, admin pending-order cancellation with one-time refund, maintenance blocking/admin bypass, protected admin pages, and support attachment `LONGBLOB` byte-for-byte round-trip, developer API key creation/use/revocation, Google tokeninfo identity mapping and MySQL session creation (verification stubbed in CI), referral-code signup/referrer stats, maintenance-mode blocking with admin-only bypass, and the original public static-asset allowlist. Schema checks verify InnoDB engines, foreign/check constraints, required indexes, referral uniqueness, and PostgreSQL-to-MySQL foreign-key relationship parity; a dialect guard scans all isolated MySQL modules for PostgreSQL-only SQL.
 - The latest real-MySQL CI run `50738369426` completed successfully with 228 tests passed, zero failed, zero skipped.
 
-Still not verified: every mutating financial/admin route, concurrent multi-request stress, live supplier network behavior and FF success/completion reconciliation, Google OAuth, developer API end-to-end, referral payouts, complete index/constraint/FK/collation parity across all tables, and restore from a real Neon export.
+Still not verified: every mutating financial/admin route, concurrent multi-request stress, live supplier network behavior and FF success/completion reconciliation, live Google token verification/credential configuration, remaining developer API actions, referral payouts, complete index/constraint/FK/collation parity across all tables, and restore from a real Neon export.
 ## Expanded MySQL integration coverage — 2026-12-21
 
-GitHub Actions run `50738265216` completed successfully: 228 tests passed, 0 failed, 0 skipped. Its disposable MySQL 8.4 integration scenario now exercises:
+GitHub Actions run `50738369426` completed successfully: 228 tests passed, 0 failed, 0 skipped. Its disposable MySQL 8.4 integration scenario now exercises:
 
 - Deposit submission does not credit the wallet until approval; duplicate transaction IDs are rejected; approval credits exactly once.
 - Withdrawal submission reserves commission balance; rejection restores it; duplicate review is blocked.
 - Social order charge and wallet ledger entry are committed together; replaying the same request ID does not call the supplier twice; supplier rejection changes the order to refunded and restores the balance.
 - Admin read APIs, money-limit updates, bKash/Nagad settings updates, crypto payment settings updates, and protected admin/support pages.
-- Support attachment binary bytes round-trip through `LONGBLOB` unchanged.
+- Support attachment binary bytes round-trip through `LONGBLOB` unchanged. Google tokeninfo identity mapping and session creation are tested with a stubbed verification response; developer API key creation/use/revocation and referral-code signup/referrer statistics are also exercised.
 - PostgreSQL-to-MySQL table/column coverage, type-family and nullability parity, selected defaults, InnoDB engines, required indexes, foreign keys/check constraints, referral-code uniqueness, and migration checksums are checked in CI.
 
 Remaining gaps are concurrent multi-request stress tests on a restored real dataset, FF Reseller success/completion and admin reconciliation edge cases, Google OAuth, live supplier sync edge cases, developer API end-to-end, referral payouts, and every remaining mutating admin endpoint.
