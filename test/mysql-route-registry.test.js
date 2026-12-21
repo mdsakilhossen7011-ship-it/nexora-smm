@@ -28,7 +28,7 @@ test("MySQL route registry fails before mounting routes without a pool", () => {
   assert.equal(calls.length, 0);
 });
 
-test("MySQL route registry requires explicit auth and admin middleware", () => {
+test("MySQL route registry requires explicit admin middleware before mounting", () => {
   const calls = [];
   const app = new Proxy({}, {
     get(_target, method) {
@@ -37,8 +37,8 @@ test("MySQL route registry requires explicit auth and admin middleware", () => {
   });
   const pool = { query() {}, connect() {} };
   assert.throws(
-    () => registerMysqlRoutes(app, { pool, requireAuth() {} }),
-    /authentication and admin middleware/
+    () => registerMysqlRoutes(app, { pool }),
+    /explicit admin middleware/
   );
   assert.equal(calls.length, 0);
 });
