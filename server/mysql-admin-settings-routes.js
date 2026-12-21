@@ -77,6 +77,25 @@ function registerMysqlAdminSettingsRoutes(app, { pool, requireAuth, requireAdmin
     } finally { client.release(); }
   }));
 
+  app.get("/api/platform-currency", asyncRoute(async (_req, res) => {
+    let setting = null;
+    try {
+      const r = await pool.query(
+        "SELECT wallet_currency,target_currency,usd_to_bdt_rate,migration_state FROM platform_currency_settings WHERE id=TRUE LIMIT 1"
+      );
+      setting = r.rows[0] || null;
+    } catch (error) {
+      if (error.code !== "ER_NO_SUCH_TABLE") throw error;
+    }
+    res.set("Cache-Control", "no-store").json({ currency: {
+      wallet_currency: setting?.wallet_currency || "BDT",
+      target_currency: setting?.target_currency || "USD",
+      usd_to_bdt_rate: Number(setting?.usd_to_bdt_rate || 128),
+      migration_state: setting?.migration_state || "not_prepared",
+      live: false
+    }});
+  }));
+
   app.get("/api/admin/platform-currency", requireAuth, requireAdmin, asyncRoute(async (_req, res) => {
     const r = await pool.query("SELECT wallet_currency,target_currency,usd_to_bdt_rate,migration_state,updated_at FROM platform_currency_settings WHERE id=TRUE LIMIT 1");
     const x = r.rows[0];
