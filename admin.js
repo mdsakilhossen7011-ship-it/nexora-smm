@@ -8,7 +8,7 @@ const ADMIN_SERVICES_PAGE_SIZE=100;
 let adminVisibleServices=[];
 function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e}
 const titles={overview:["Overview","Your panel at a glance."],users:["Users","Manage customer accounts and wallet access."],orders:["Orders","Review and manage customer orders."],services:["Services","Manage gaming and social media services."],finance:["Finance","Review deposits, withdrawals and payment requests."],growth:["Growth & Referrals","Referral performance and commission controls."],support:["Support","Customer tickets and live support."],website:["Website Content","Manage website content and announcements."],notifications:["Notifications","Create and manage messages shown only in the notification bell."],settings:["Settings","General system configuration."],"system-settings":["System Settings","Payment, deposit, withdrawal and service quantity controls."],activity:["Activity Logs","Review administrative actions."]};
-function showPage(page){if(page==="support"){location.href="/support-admin";return}if(!titles[page])return;document.querySelectorAll(".admin-page").forEach(x=>x.classList.toggle("active",x.id==="page-"+page));document.querySelectorAll(".admin-nav").forEach(x=>x.classList.toggle("active",x.dataset.page===page));document.getElementById("pageTitle").textContent=titles[page][0];document.getElementById("pageSubtitle").textContent=titles[page][1];document.getElementById("adminSidebar").classList.remove("open");document.getElementById("sidebarScrim").classList.remove("show");document.getElementById("sidebarToggle").setAttribute("aria-expanded","false");document.getElementById("searchResults").hidden=true;if(page==="users")loadUsers();if(page==="orders"){loadOrders();loadRealAdsOrders();}if(page==="services")loadServices();if(page==="finance")loadFinance();if(page==="growth")loadGrowth();if(page==="website")loadAnnouncements();if(page==="notifications")loadNotifications();if(page==="settings"){loadSystem();}if(page==="system-settings"){loadPaymentSettings();loadCryptoPaymentSettings();loadMaintenanceSettings();loadCurrencySettings();loadMoneyLimits();loadPlatformCurrency();}if(page==="activity")loadActivity()}
+function showPage(page){if(page==="support"){location.href="/support-admin";return}if(!titles[page])return;document.querySelectorAll(".admin-page").forEach(x=>x.classList.toggle("active",x.id==="page-"+page));document.querySelectorAll(".admin-nav").forEach(x=>x.classList.toggle("active",x.dataset.page===page));document.getElementById("pageTitle").textContent=titles[page][0];document.getElementById("pageSubtitle").textContent=titles[page][1];document.getElementById("adminSidebar").classList.remove("open");document.getElementById("sidebarScrim").classList.remove("show");document.getElementById("sidebarToggle").setAttribute("aria-expanded","false");document.getElementById("searchResults").hidden=true;if(page==="users")loadUsers();if(page==="orders"){loadOrders();loadRealAdsOrders();loadSupplierSubmissionReview();}if(page==="services")loadServices();if(page==="finance")loadFinance();if(page==="growth")loadGrowth();if(page==="website")loadAnnouncements();if(page==="notifications")loadNotifications();if(page==="settings"){loadSystem();}if(page==="system-settings"){loadPaymentSettings();loadCryptoPaymentSettings();loadMaintenanceSettings();loadCurrencySettings();loadMoneyLimits();loadPlatformCurrency();}if(page==="activity")loadActivity()}
 async function loadGrowth(){
  const status=document.getElementById("growthStatus"),leaders=document.getElementById("growthLeaders"),referrals=document.getElementById("growthReferrals");
  if(!status||!leaders||!referrals)return;
@@ -175,6 +175,30 @@ async function loadOrders(){
  }catch(e){status.textContent="Could not load orders";list.append(el("div","empty-admin admin-error",e.message))}
 }
 
+
+async function loadSupplierSubmissionReview(){
+ const panel=document.getElementById("supplierSubmissionReviewPanel"),status=document.getElementById("supplierSubmissionReviewStatus"),list=document.getElementById("supplierSubmissionReviewList");
+ if(!panel||!status||!list)return;
+ status.textContent="Checking…";list.replaceChildren();
+ try{
+  const data=await request("/admin/orders/supplier-submission-review"),orders=data.orders||[];
+  panel.hidden=false;status.textContent=orders.length+" order"+(orders.length===1?"":"s")+" need supplier verification";
+  if(!orders.length){list.append(el("div","empty-admin","No ambiguous SMMCoder submissions found."));return}
+  if(data.warning)list.append(el("p","users-footnote",data.warning));
+  orders.forEach(o=>{
+   const card=el("article","request-card order-card"),head=el("div","request-head"),identity=el("div","user-identity");
+   identity.append(el("strong","","Order #"+o.id+" · "+(o.service_name||"SMMCoder service")),el("span","user-subline","@"+(o.username||"—")+" · "+(o.email||"—")));
+   head.append(identity,el("span","request-status user-state","SUPPLIER STATUS UNKNOWN"));card.append(head);
+   const meta=el("div","request-meta");
+   [["Target",o.target||"—"],["Quantity",String(o.quantity??"—")],["Charged",money(o.charge_minor)],["Created",o.created_at?new Date(o.created_at).toLocaleString():"—"],["Supplier service",o.provider_service_id||"—"],["Supplier order ID",o.provider_order_id||"Not recorded"],["Last supplier error",o.provider_error||"No error recorded"]].forEach(([k,v])=>meta.append(el("span","",k+": "+String(v))));
+   card.append(meta,el("p","users-footnote","SAFE ACTION: Check the SMMCoder supplier panel and match the target, service and time. Do not retry or refund until supplier-side acceptance is confirmed."));
+   list.append(card);
+  });
+ }catch(error){
+  if(/not found|404|Cannot GET/i.test(error.message)){panel.hidden=true;return}
+  panel.hidden=false;status.textContent="Could not load review queue";list.append(el("div","empty-admin admin-error",error.message));
+ }
+}
 const serviceCategories={facebook:"Facebook",tiktok:"TikTok",instagram:"Instagram",youtube:"YouTube",telegram:"Telegram",free_fire:"Free Fire",pubg_mobile:"PUBG Mobile",mlbb:"Mobile Legends"};
 function resetServiceForm(){document.getElementById("serviceForm").reset();document.getElementById("serviceId").value="";document.getElementById("serviceFormTitle").textContent="Add new service";document.getElementById("saveService").textContent="Save service";document.getElementById("serviceMin").value="1";document.getElementById("serviceMax").value="100000"}
 function fillServiceForm(s){document.getElementById("serviceId").value=s.id;document.getElementById("serviceCategory").value=s.category;document.getElementById("serviceName").value=s.name;document.getElementById("serviceDescription").value=s.description||"";document.getElementById("servicePrice").value=(Number(s.price_per_1000_minor)/100).toFixed(2);document.getElementById("serviceCost").value=(Number(s.cost_per_1000_minor)/100).toFixed(2);document.getElementById("serviceMin").value=s.min_quantity;document.getElementById("serviceMax").value=s.max_quantity;document.getElementById("serviceProviderId").value=s.provider_service_id||"";document.getElementById("serviceFormTitle").textContent="Edit service";document.getElementById("saveService").textContent="Update service";document.getElementById("serviceForm").scrollIntoView({behavior:"smooth",block:"start"})}
@@ -355,7 +379,7 @@ async function loadSystem(){
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 document.getElementById("refreshAdmin").addEventListener("click",()=>{const active=document.querySelector(".admin-page.active");if(active?.id==="page-users")loadUsers();else if(active?.id==="page-orders")loadOrders();else if(active?.id==="page-services")loadServices();else if(active?.id==="page-growth")loadGrowth();else if(active?.id==="page-website")loadAnnouncements();else if(active?.id==="page-settings")loadSystem();else if(active?.id==="page-system-settings"){loadPaymentSettings();loadCryptoPaymentSettings();loadMaintenanceSettings();loadCurrencySettings();loadMoneyLimits();}else if(active?.id==="page-activity")loadActivity();else loadFinance()});
 document.getElementById("refreshUsers").addEventListener("click",loadUsers);
-document.getElementById("refreshOrders").addEventListener("click",loadOrders);
+document.getElementById("refreshOrders").addEventListener("click",()=>{loadOrders();loadSupplierSubmissionReview();});
 document.getElementById("refreshRealAdsAdmin").addEventListener("click",loadRealAdsOrders);
 document.getElementById("realAdsAdminSearch").addEventListener("input",loadRealAdsOrders);
 document.getElementById("realAdsAdminFilter").addEventListener("change",loadRealAdsOrders);
