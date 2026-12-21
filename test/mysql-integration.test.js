@@ -44,3 +44,38 @@ test("MySQL 8 integration: transactions, row locks, JSON, binary payloads and nu
     await connection.end();
   }
 });
+
+
+test("MySQL 8 integration: production adapter normalizes reads, writes, transactions and duplicate errors", {
+  skip: !uri ? "Set MYSQL_TEST_URL to a disposable MySQL 8 test database." : false,
+  timeout: 30000
+}, async () => {
+  const { createMysqlAdapter } = require("../server/mysql-adapter");
+  const adapter = createMysqlAdapter(mysql, { uri, connectionLimit: 2 });
+  const client = await adapter.connect();
+  const table = "`nexora_adapter_probe_" + process.pid + "`";
+  try {
+    await client.query("CREATE TEMPORARY TABLE " + table + " (id INT PRIMARY KEY AUTO_INCREMENT, amount BIGINT NOT NULL) ENGINE=InnoDB");
+    const inserted = await client.query("INSERT INTO " + table + " (amount) VALUES (?)", ["9007199254740993"]);
+    assert.equal(inserted.rowCount, 1);
+    assert.ok(inserted.insertId);
+    const selected = await client.query("SELECT id, amount FROM " + table + " WHERE id=?", [inserted.insertId]);
+    assert.equal(selected.rowCount, 1);
+    assert.equal(String(selected.rows[0].amount), "9007199254740993");
+
+    await client.begin();
+    await client.query("INSERT INTO " + table + " (amount) VALUES (?)", ["17"]);
+    await client.rollback();
+    const afterRollback = await client.query("SELECT COUNT(*) AS total FROM " + table);
+    assert.equal(Number(afterRollback.rows[0].total), 1);
+
+    await assert.rejects(
+      client.query("INSERT INTO " + table + " (id, amount) VALUES (?, ?)", [inserted.insertId, "1"]),
+      error => error && error.code === "23505" && error.pgCode === "ER_DUP_ENTRY"
+    );
+  } finally {
+    try { await client.query("DROP TEMPORARY TABLE IF EXISTS " + table); } catch {}
+    client.release();
+    await adapter.end();
+  }
+});
