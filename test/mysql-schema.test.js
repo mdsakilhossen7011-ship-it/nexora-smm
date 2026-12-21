@@ -380,6 +380,46 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
           assert.equal(response.status, 200, "admin endpoint should work against real MySQL: " + endpoint);
           await response.json();
         }
+        const adminHeaders = { "Content-Type": "application/json", Cookie: registrationCookie };
+        const limitsUpdate = await fetch(base + "/api/admin/money-limits", {
+          method: "PUT",
+          headers: adminHeaders,
+          body: JSON.stringify({ minimumDeposit: 150, minimumWithdrawal: 200 })
+        });
+        assert.equal(limitsUpdate.status, 200, "admin should update money limits on MySQL");
+        const limitsCheck = await runtimePool.query(
+          "SELECT minimum_deposit_bdt,minimum_withdrawal_bdt FROM money_request_settings WHERE id=TRUE"
+        );
+        assert.equal(Number(limitsCheck.rows[0].minimum_deposit_bdt), 150);
+        assert.equal(Number(limitsCheck.rows[0].minimum_withdrawal_bdt), 200);
+
+        const paymentUpdate = await fetch(base + "/api/admin/payment-settings", {
+          method: "PUT",
+          headers: adminHeaders,
+          body: JSON.stringify({ settings: {
+            bkash: { number: "01700000000", type: "personal" },
+            nagad: { number: "01800000000", type: "merchant" }
+          } })
+        });
+        assert.equal(paymentUpdate.status, 200, "admin should update payment settings on MySQL");
+        const paymentCheck = await runtimePool.query(
+          "SELECT COUNT(*) AS total FROM payment_settings WHERE active=TRUE AND method IN ('bkash','nagad')"
+        );
+        assert.equal(Number(paymentCheck.rows[0].total), 2);
+
+        const cryptoUpdate = await fetch(base + "/api/admin/crypto-payment-settings", {
+          method: "PUT",
+          headers: adminHeaders,
+          body: JSON.stringify({ bep20_address: "0x1234567890abcdef", binance_pay_id: "123456789", usdt_bdt_rate: 128 })
+        });
+        assert.equal(cryptoUpdate.status, 200, "admin should update crypto payment settings on MySQL");
+        const cryptoCheck = await runtimePool.query(
+          "SELECT bep20_address,binance_pay_id,usdt_bdt_rate FROM crypto_payment_settings WHERE id=TRUE"
+        );
+        assert.equal(cryptoCheck.rows[0].bep20_address, "0x1234567890abcdef");
+        assert.equal(cryptoCheck.rows[0].binance_pay_id, "123456789");
+        assert.equal(Number(cryptoCheck.rows[0].usdt_bdt_rate), 128);
+
         const adminPage = await fetch(base + "/admin.html", {
           headers: { Cookie: registrationCookie }
         });
