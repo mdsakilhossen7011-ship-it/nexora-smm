@@ -305,10 +305,9 @@ async function runImport({
       throw new Error("Table parity failed. Missing in PostgreSQL: " + missingSource.join(", ") + "; missing in MySQL: " + missingTarget.join(", "));
     }
     if (!tables) {
-      const targetOnly = targetTables.filter(table => !sourceSet.has(table));
       const sourceOnly = sourceTables.filter(table => !targetSet.has(table));
-      if (targetOnly.length || sourceOnly.length) {
-        throw new Error("Full table parity failed. PostgreSQL-only: " + sourceOnly.join(", ") + "; MySQL-only: " + targetOnly.join(", "));
+      if (sourceOnly.length) {
+        throw new Error("Full table parity failed. PostgreSQL tables missing in MySQL: " + sourceOnly.join(", "));
       }
     }
 
@@ -342,6 +341,7 @@ async function runImport({
       mode: apply ? "apply" : "dry-run",
       targetDatabase: targetInfo.database,
       tableCount: plans.length,
+      targetOnlyTablesRetained: tables ? [] : targetTables.filter(table => !sourceSet.has(table)),
       tables: plans.map(plan => ({
         table: plan.table,
         columns: plan.columns.length,
