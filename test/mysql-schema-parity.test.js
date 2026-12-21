@@ -28,3 +28,109 @@ test("MySQL draft includes every table declared by the PostgreSQL baseline", asy
   // Extra MySQL tables are intentional operational/runtime additions. This test
   // guards against dropping either schema.sql or startup-created PostgreSQL tables.
 });
+
+
+function splitTopLevel(body) {
+  const parts = [];
+  let start = 0, depth = 0, quote = null;
+  for (let i = 0; i < body.length; i += 1) {
+    const ch = body[i];
+    if (quote) {
+      if (ch === quote) {
+        if (body[i + 1] === quote) { i += 1; continue; }
+        quote = null;
+      } else if (ch === "\\" && quote !== "`") i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") { quote = ch; continue; }
+    if (ch === "(") depth += 1;
+    else if (ch === ")") depth -= 1;
+    else if (ch === "," && depth === 0) { parts.push(body.slice(start, i)); start = i + 1; }
+  }
+  parts.push(body.slice(start));
+  return parts;
+}
+
+function createTableBlocks(sql) {
+  const blocks = [];
+  const re = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?["`]?([a-zA-Z0-9_]+)["`]?\s*\(/gi;
+  let match;
+  while ((match = re.exec(sql))) {
+    const open = re.lastIndex - 1;
+    let depth = 0, quote = null, end = -1;
+    for (let i = open; i < sql.length; i += 1) {
+      const ch = sql[i];
+      if (quote) {
+        if (ch === quote) {
+          if (sql[i + 1] === quote) { i += 1; continue; }
+          quote = null;
+        } else if (ch === "\\" && quote !== "`") i += 1;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === "`") { quote = ch; continue; }
+      if (ch === "(") depth += 1;
+      else if (ch === ")" && --depth === 0) { end = i; break; }
+    }
+    if (end >= 0) {
+      blocks.push({ table: match[1].toLowerCase(), body: sql.slice(open + 1, end) });
+      re.lastIndex = end + 1;
+    }
+  }
+  return blocks;
+}
+
+function normalizedColumnList(value) {
+  return value.split(",").map(item => item.trim().replace(/^[`"]|[`"]$/g, "").toLowerCase());
+}
+
+function foreignKeyEdges(sql) {
+  const edges = new Set();
+  for (const { table, body } of createTableBlocks(sql)) {
+    for (const part of splitTopLevel(body)) {
+      const def = part.trim();
+      const composite = def.match(/FOREIGN\s+KEY\s*\(([^)]+)\)\s*REFERENCES\s+(?:public\.)?[`"]?([a-zA-Z0-9_]+)[`"]?\s*\(([^)]+)\)/i);
+      if (composite) {
+        const sourceColumns = normalizedColumnList(composite[1]);
+        const targetColumns = normalizedColumnList(composite[3]);
+        sourceColumns.forEach((source, i) => {
+          if (targetColumns[i]) edges.add(table + "." + source + "->" + composite[2].toLowerCase() + "." + targetColumns[i]);
+        });
+        continue;
+      }
+      const column = def.match(/^[`"]?([a-zA-Z_][a-zA-Z0-9_]*)[`"]?\s+/);
+      const reference = def.match(/REFERENCES\s+(?:public\.)?[`"]?([a-zA-Z0-9_]+)[`"]?\s*\(\s*[`"]?([a-zA-Z0-9_]+)[`"]?\s*\)/i);
+      if (column && reference && !["constraint", "primary", "unique", "foreign", "check", "index", "key"].includes(column[1].toLowerCase())) {
+        edges.add(table + "." + column[1].toLowerCase() + "->" + reference[1].toLowerCase() + "." + reference[2].toLowerCase());
+      }
+    }
+  }
+  const alter = /ALTER\s+TABLE\s+(?:ONLY\s+)?(?:public\.)?[`"]?([a-zA-Z0-9_]+)[`"]?\s+ADD\s+(?:CONSTRAINT\s+[a-zA-Z0-9_]+\s+)?FOREIGN\s+KEY\s*\(([^)]+)\)\s*REFERENCES\s+(?:public\.)?[`"]?([a-zA-Z0-9_]+)[`"]?\s*\(([^)]+)\)/gi;
+  let match;
+  while ((match = alter.exec(sql))) {
+    const sourceColumns = normalizedColumnList(match[2]);
+    const targetColumns = normalizedColumnList(match[4]);
+    sourceColumns.forEach((source, i) => {
+      if (targetColumns[i]) edges.add(match[1].toLowerCase() + "." + source + "->" + match[3].toLowerCase() + "." + targetColumns[i]);
+    });
+  }
+  return edges;
+}
+
+test("MySQL schema preserves PostgreSQL foreign-key relationships", async () => {
+  const root = path.join(__dirname, "..");
+  const sources = [
+    await fs.readFile(path.join(root, "database/schema.sql"), "utf8"),
+    await fs.readFile(path.join(root, "server/index.js"), "utf8")
+  ];
+  const migrations = await fs.readdir(path.join(root, "database/migrations"), { withFileTypes: true });
+  for (const entry of migrations) {
+    if (entry.isFile() && entry.name.endsWith(".sql")) {
+      sources.push(await fs.readFile(path.join(root, "database/migrations", entry.name), "utf8"));
+    }
+  }
+  const expected = new Set(sources.flatMap(source => [...foreignKeyEdges(source)]));
+  const mysqlSql = await fs.readFile(path.join(root, "database/schema.mysql.draft.sql"), "utf8");
+  const actual = foreignKeyEdges(mysqlSql);
+  const missing = [...expected].filter(edge => !actual.has(edge));
+  assert.deepEqual(missing, [], "MySQL schema is missing PostgreSQL foreign-key relationships");
+});
