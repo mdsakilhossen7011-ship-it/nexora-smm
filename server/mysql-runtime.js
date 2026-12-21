@@ -14,7 +14,7 @@ const mysql = require("mysql2/promise");
 const { createMysqlAdapter } = require("./mysql-adapter");
 const { registerMysqlRoutes } = require("./mysql-route-registry");
 
-function createMysqlApp({ pool, env = process.env, logger = console } = {}) {
+function createMysqlApp({ pool, env = process.env, logger = console, routeDependencies = {} } = {}) {
   if (!pool) throw new TypeError("A MySQL adapter pool is required.");
   if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) {
     throw new Error("SESSION_SECRET must be configured with at least 32 characters.");
@@ -92,6 +92,7 @@ function createMysqlApp({ pool, env = process.env, logger = console } = {}) {
   });
 
   registerMysqlRoutes(app, {
+    ...routeDependencies,
     pool,
     logger,
     rateLimit,
