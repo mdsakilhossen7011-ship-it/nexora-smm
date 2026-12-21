@@ -98,6 +98,42 @@ async function registerUser(client, userInput, tokenHash, now = new Date()) {
   return { user, session };
 }
 
+// Caller must wrap this flow in a transaction. Google token verification remains
+// an HTTP-layer responsibility and must happen before this database helper runs.
+async function googleSignIn(client, { email, fullName, bcrypt, tokenHash, now = new Date() }) {
+  let user = await findGoogleUserForUpdate(client, email);
+  let created = false;
+  if (user && user.status !== "active") return { status: "blocked", user, created };
+  if (!user) {
+    if (!bcrypt || typeof bcrypt.hash !== "function") {
+      throw new TypeError("Google account creation requires bcrypt.hash.");
+    }
+    const base = (email.split("@")[0].toLowerCase()
+      .replace(/[^a-z0-9_.]/g, "")
+      .replace(/^[._]+|[._]+$/g, "")
+      .slice(0, 20) || "googleuser");
+    let username = "";
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const suffix = crypto.randomBytes(3).toString("hex");
+      const candidate = (base.slice(0, 25) + "_" + suffix).slice(0, 32);
+      if (!(await usernameExists(client, candidate))) {
+        username = candidate;
+        break;
+      }
+    }
+    if (!username) throw new Error("Could not create a unique username for this Google account.");
+    const passwordHash = await bcrypt.hash(crypto.randomBytes(48).toString("base64url"), 12);
+    const referralCode = "NX" + crypto.randomBytes(5).toString("hex").toUpperCase();
+    user = await insertUserReturning(client, {
+      fullName, username, email, phone: null, passwordHash, referralCode, referredBy: null
+    });
+    await initializeUserFinancialAccounts(client, user.id);
+    created = true;
+  }
+  const session = await createSession(client, user.id, tokenHash, now);
+  return { status: "authenticated", created, user, session };
+}
+
 async function createPasswordSession(client, { login, password, bcrypt, tokenHash, now = new Date() }) {
   if (!bcrypt || typeof bcrypt.compare !== "function") {
     throw new TypeError("Password authentication requires bcrypt.compare.");
