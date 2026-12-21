@@ -87,5 +87,5 @@ This is a source-level inventory, not a claim that runtime migration is complete
 
 - GitHub Actions run `50736486424` completed successfully with 219 tests passed, 0 failed, and 0 skipped.
 - In addition to earlier route/security/auth checks, the disposable MySQL integration now covers deposit duplicate protection and approval credit, commission withdrawal reservation/rejection restoration, SMMCoder order acceptance/idempotent replay/provider rejection refund, admin payment/money-limit settings writes, and attachment byte preservation.
-- Schema checks now include PostgreSQL table and column coverage, type-family/nullability parity, selected column defaults, and repeatable MySQL migration runner execution.
+- Schema checks now include PostgreSQL table and column coverage, type-family/nullability parity, selected column defaults, generated unique deposit keys, indexes, singleton seeds, and the initial-schema/startup migration runner's idempotency.
 - The production PostgreSQL `server/index.js` and Render/Neon deployment remain untouched. These tests do not yet replace a full restore-and-regression run against a verified production export.
