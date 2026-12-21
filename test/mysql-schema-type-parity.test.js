@@ -137,33 +137,35 @@ test("MySQL draft column types and nullability match PostgreSQL schema intent", 
     parseAlterTypes(source, postgres);
   }
 
-  const mysql = new Map();
-  parseCreateDefinitions(
-    await fs.readFile(path.join(root, "database/schema.mysql.draft.sql"), "utf8"),
-    mysql
-  );
-
+  const mysqlFiles = [
+    ["draft", path.join(root, "database/schema.mysql.draft.sql")],
+    ["applied migration", path.join(root, "database/migrations/mysql/20261221_initial_schema.sql")]
+  ];
   const mismatches = [];
-  for (const [table, columns] of postgres) {
-    const mysqlColumns = mysql.get(table) || new Map();
-    for (const [column, pgDef] of columns) {
-      const myDef = mysqlColumns.get(column);
-      if (!myDef) continue; // Missing columns are reported by mysql-column-parity.test.js.
-      const pgType = typeFamily(pgDef), myType = typeFamily(myDef);
-      const intentionalNarrowing = (
-        (table === "sessions" && column === "token_hash" && pgType === "TEXT" && myType === "VARCHAR(255)") ||
-        (table === "user_api_keys" && column === "key_hash" && pgType === "TEXT" && myType === "VARCHAR(255)")
-      );
-      const pgVarchar = pgType && pgType.match(/^VARCHAR\((\d+)\)$/);
-      const mysqlVarchar = myType && myType.match(/^VARCHAR\((\d+)\)$/);
-      const safeVarcharWidening = pgVarchar && mysqlVarchar && Number(mysqlVarchar[1]) >= Number(pgVarchar[1]);
-      if (pgType && myType && pgType !== myType && !intentionalNarrowing && !safeVarcharWidening) {
-        mismatches.push(table + "." + column + " type " + pgType + " -> " + myType);
-      }
-      if (isNotNull(pgDef) !== isNotNull(myDef)) {
-        mismatches.push(table + "." + column + " nullability " + (isNotNull(pgDef) ? "NOT NULL" : "NULL") + " -> " + (isNotNull(myDef) ? "NOT NULL" : "NULL"));
+  for (const [label, file] of mysqlFiles) {
+    const mysql = new Map();
+    parseCreateDefinitions(await fs.readFile(file, "utf8"), mysql);
+    for (const [table, columns] of postgres) {
+      const mysqlColumns = mysql.get(table) || new Map();
+      for (const [column, pgDef] of columns) {
+        const myDef = mysqlColumns.get(column);
+        if (!myDef) continue; // Missing columns are reported by mysql-column-parity.test.js.
+        const pgType = typeFamily(pgDef), myType = typeFamily(myDef);
+        const intentionalNarrowing = (
+          (table === "sessions" && column === "token_hash" && pgType === "TEXT" && myType === "VARCHAR(255)") ||
+          (table === "user_api_keys" && column === "key_hash" && pgType === "TEXT" && myType === "VARCHAR(255)")
+        );
+        const pgVarchar = pgType && pgType.match(/^VARCHAR\((\d+)\)$/);
+        const mysqlVarchar = myType && myType.match(/^VARCHAR\((\d+)\)$/);
+        const safeVarcharWidening = pgVarchar && mysqlVarchar && Number(mysqlVarchar[1]) >= Number(pgVarchar[1]);
+        if (pgType && myType && pgType !== myType && !intentionalNarrowing && !safeVarcharWidening) {
+          mismatches.push(label + ": " + table + "." + column + " type " + pgType + " -> " + myType);
+        }
+        if (isNotNull(pgDef) !== isNotNull(myDef)) {
+          mismatches.push(label + ": " + table + "." + column + " nullability " + (isNotNull(pgDef) ? "NOT NULL" : "NULL") + " -> " + (isNotNull(myDef) ? "NOT NULL" : "NULL"));
+        }
       }
     }
   }
-  assert.deepEqual(mismatches, [], "MySQL draft has column type or nullability drift");
+  assert.deepEqual(mismatches, [], "MySQL draft or applied migration has column type or nullability drift");
 });
