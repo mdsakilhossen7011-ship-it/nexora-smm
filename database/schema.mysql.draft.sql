@@ -195,6 +195,7 @@ CREATE TABLE IF NOT EXISTS ticket_messages (
   message TEXT NOT NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   INDEX ticket_messages_ticket_date_idx(ticket_id, created_at),
+  INDEX ticket_messages_created_at_idx(created_at),
   CONSTRAINT ticket_messages_ticket_fk FOREIGN KEY (ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE,
   CONSTRAINT ticket_messages_sender_fk FOREIGN KEY (sender_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -382,6 +383,14 @@ CREATE TABLE IF NOT EXISTS currency_conversion_batches (
   CONSTRAINT currency_batches_status_chk CHECK(status IN ('prepared','applied','rolled_back')),
   CONSTRAINT currency_batches_creator_fk FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Preserve the singleton defaults created by the PostgreSQL startup chain.
+-- INSERT IGNORE is intentional: rerunning schema setup must not overwrite admin settings.
+INSERT IGNORE INTO referral_settings (id,commission_percent,enabled)
+VALUES (TRUE,5.00,FALSE);
+
+INSERT IGNORE INTO currency_settings (id,usd_to_bdt_rate)
+VALUES (TRUE,0);
 
 -- USD and provider columns are defined inline so this schema can be safely re-applied.
 -- Required singleton defaults for money routes and financial-account initialization.
