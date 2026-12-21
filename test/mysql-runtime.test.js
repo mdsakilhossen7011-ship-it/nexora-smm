@@ -198,3 +198,61 @@ test("MySQL runtime starts recurring cleanup only after startup backfill is reco
   assert.ok(statements.some(sql => /DELETE FROM ticket_messages/i.test(sql)));
   await runtime.close();
 });
+
+
+test("MySQL runtime preserves maintenance blocking and admin-only bypass", async t => {
+  const pool = {
+    connect: async () => fakeClient(),
+    query: async sql => {
+      if (/SELECT enabled,message FROM site_settings/i.test(sql)) {
+        return { rows: [{ enabled: true, message: "Planned maintenance test" }], rowCount: 1 };
+      }
+      if (/SELECT 1 FROM sessions s JOIN users u/i.test(sql)) {
+        return { rows: [{ allowed: 1 }], rowCount: 1 };
+      }
+      if (/FROM sessions s JOIN users u/i.test(sql)) {
+        return {
+          rows: [{
+            id: "00000000-0000-4000-8000-000000000001",
+            full_name: "Test Admin",
+            username: "testadmin",
+            email: "admin@example.invalid",
+            phone: null,
+            role: "admin",
+            status: "active",
+            created_at: new Date()
+          }],
+          rowCount: 1
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    end: async () => {}
+  };
+  const app = createMysqlApp({
+    pool,
+    env: {
+      NODE_ENV: "test",
+      SESSION_SECRET: "nexora-test-session-secret-at-least-32-characters",
+      APP_ORIGIN: "http://localhost"
+    },
+    logger: { error() {}, info() {}, warn() {} }
+  });
+  const server = createServer(app);
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = "http://127.0.0.1:" + server.address().port;
+
+  const publicHome = await fetch(base + "/");
+  assert.equal(publicHome.status, 503);
+  assert.match(await publicHome.text(), /Planned maintenance test/);
+
+  const publicApi = await fetch(base + "/api/health");
+  assert.equal(publicApi.status, 503);
+  assert.equal((await publicApi.json()).maintenance, true);
+
+  const adminPage = await fetch(base + "/admin.html", {
+    headers: { Cookie: "nexora_session=test-session-token" }
+  });
+  assert.equal(adminPage.status, 200, "verified admin session should bypass maintenance for admin pages");
+});
