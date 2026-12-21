@@ -37,6 +37,53 @@ function registerMysqlMoneyRoutes(app, { pool, requireAuth, requireAdmin }) {
     throw new TypeError("MySQL money routes require app, pool, requireAuth and requireAdmin.");
   }
 
+  app.get("/api/public/money-limits", asyncRoute(async (_req, res) => {
+    const result = await pool.query(
+      "SELECT minimum_deposit_bdt,minimum_withdrawal_bdt FROM money_request_settings WHERE id=TRUE LIMIT 1"
+    );
+    const row = result.rows[0] || { minimum_deposit_bdt: 100, minimum_withdrawal_bdt: 100 };
+    res.set("Cache-Control", "no-store").json({
+      minimum_deposit: Number(row.minimum_deposit_bdt),
+      minimum_withdrawal: Number(row.minimum_withdrawal_bdt)
+    });
+  }));
+
+  app.get("/api/public/payment-settings", asyncRoute(async (_req, res) => {
+    const [methods, crypto] = await Promise.all([
+      pool.query("SELECT method,account_number,account_type FROM payment_settings WHERE active=TRUE AND method IN ('bkash','nagad')"),
+      pool.query("SELECT bep20_address,binance_pay_id,usdt_bdt_rate FROM crypto_payment_settings WHERE id=TRUE LIMIT 1")
+    ]);
+    const settings = {};
+    for (const row of methods.rows) settings[row.method] = { number: row.account_number, type: row.account_type };
+    const row = crypto.rows[0] || {};
+    if (Number(row.usdt_bdt_rate) > 0 && row.bep20_address) settings.usdt_bep20 = { number: row.bep20_address };
+    if (Number(row.usdt_bdt_rate) > 0 && row.binance_pay_id) settings.binance_pay = { number: row.binance_pay_id };
+    res.set("Cache-Control", "no-store").json({ settings, usdt_bdt_rate: Number(row.usdt_bdt_rate || 0) });
+  }));
+
+  app.get("/api/money-requests", requireAuth, asyncRoute(async (req, res) => {
+    const [requests, commission, currency] = await Promise.all([
+      pool.query("SELECT id,request_type,method,amount_minor,amount_currency,credited_usd_minor,debited_usd_minor,usd_to_bdt_rate_applied,trx_id,account_number,crypto_amount,conversion_rate,status,review_note,created_at,reviewed_at FROM money_requests WHERE user_id=? ORDER BY created_at DESC LIMIT 100", [req.user.id]),
+      pool.query("SELECT balance_minor,balance_usd_minor FROM commission_accounts WHERE user_id=? LIMIT 1", [req.user.id]),
+      pool.query("SELECT wallet_currency,target_currency,usd_to_bdt_rate,migration_state FROM platform_currency_settings WHERE id=TRUE LIMIT 1")
+    ]);
+    const account = commission.rows[0];
+    return res.json({
+      requests: requests.rows,
+      commission_balance_minor: account?.balance_minor ?? "0",
+      commission_balance_usd_minor: account?.balance_usd_minor ?? null,
+      currency: currency.rows[0] || null
+    });
+  }));
+
+  app.get("/api/wallet/ledger", requireAuth, asyncRoute(async (req, res) => {
+    const result = await pool.query(
+      "SELECT id,amount_minor,amount_usd_minor,currency,usd_to_bdt_rate_applied,entry_type,reference_id,note,created_at FROM wallet_ledger WHERE user_id=? ORDER BY created_at DESC LIMIT 100",
+      [req.user.id]
+    );
+    return res.json({ entries: result.rows });
+  }));
+
   app.post("/api/money-requests/deposit", requireAuth, asyncRoute(async (req, res) => {
     const parsed = z.object({
       method: z.enum(DEPOSIT_METHODS),
