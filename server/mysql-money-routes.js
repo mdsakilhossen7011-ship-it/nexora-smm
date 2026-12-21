@@ -37,6 +37,97 @@ function registerMysqlMoneyRoutes(app, { pool, requireAuth, requireAdmin }) {
     throw new TypeError("MySQL money routes require app, pool, requireAuth and requireAdmin.");
   }
 
+  app.get("/api/admin/money-limits", requireAuth, requireAdmin, asyncRoute(async (_req, res) => {
+    const result = await pool.query("SELECT minimum_deposit_bdt,minimum_withdrawal_bdt FROM money_request_settings WHERE id=TRUE LIMIT 1");
+    const row = result.rows[0] || { minimum_deposit_bdt: 100, minimum_withdrawal_bdt: 100 };
+    return res.set("Cache-Control", "no-store").json({
+      minimum_deposit: Number(row.minimum_deposit_bdt),
+      minimum_withdrawal: Number(row.minimum_withdrawal_bdt)
+    });
+  }));
+
+  app.put("/api/admin/money-limits", requireAuth, requireAdmin, asyncRoute(async (req, res) => {
+    const parsed = z.object({
+      minimumDeposit: z.number().int().min(1).max(50000),
+      minimumWithdrawal: z.number().int().min(1).max(50000)
+    }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Minimum amounts must be whole BDT values between ৳1 and ৳50,000." });
+    const v = parsed.data;
+    const client = await pool.connect();
+    try {
+      await client.begin();
+      await client.query(
+        "INSERT INTO money_request_settings(id,minimum_deposit_bdt,minimum_withdrawal_bdt,updated_at,updated_by) VALUES(TRUE,?,?,CURRENT_TIMESTAMP(3),?) ON DUPLICATE KEY UPDATE minimum_deposit_bdt=VALUES(minimum_deposit_bdt),minimum_withdrawal_bdt=VALUES(minimum_withdrawal_bdt),updated_at=CURRENT_TIMESTAMP(3),updated_by=VALUES(updated_by)",
+        [v.minimumDeposit, v.minimumWithdrawal, req.user.id]
+      );
+      await client.query(
+        "INSERT INTO audit_logs(id,actor_id,action,entity_type,details) VALUES(?,?,'money_request_limits_updated','money_request_settings',?)",
+        [require("node:crypto").randomUUID(), req.user.id, JSON.stringify({ minimum_deposit_bdt: v.minimumDeposit, minimum_withdrawal_bdt: v.minimumWithdrawal })]
+      );
+      await client.commit();
+      return res.json({ ok: true, minimum_deposit: v.minimumDeposit, minimum_withdrawal: v.minimumWithdrawal });
+    } catch (error) {
+      try { await client.rollback(); } catch {}
+      throw error;
+    } finally { client.release(); }
+  }));
+
+  app.get("/api/admin/payment-settings", requireAuth, requireAdmin, asyncRoute(async (_req, res) => {
+    const result = await pool.query("SELECT method,account_number,account_type FROM payment_settings");
+    const settings = {};
+    for (const row of result.rows) settings[row.method] = { number: row.account_number, type: row.account_type };
+    return res.set("Cache-Control", "no-store").json({ settings });
+  }));
+
+  app.put("/api/admin/payment-settings", requireAuth, requireAdmin, asyncRoute(async (req, res) => {
+    const item = z.object({ number: z.string().trim().max(20).default(""), type: z.enum(["personal", "merchant"]).default("personal") });
+    const parsed = z.object({ settings: z.object({ bkash: item, nagad: item }) }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Enter valid payment numbers and account types." });
+    const client = await pool.connect();
+    try {
+      await client.begin();
+      for (const [method, value] of Object.entries(parsed.data.settings)) {
+        if (value.number && !MOBILE_NUMBER.test(value.number)) {
+          await client.rollback();
+          return res.status(400).json({ error: "Enter a valid Bangladesh mobile number for " + method + "." });
+        }
+        await client.query(
+          "INSERT INTO payment_settings(method,account_number,account_type,active,updated_at,updated_by) VALUES(?,?,?,?,CURRENT_TIMESTAMP(3),?) ON DUPLICATE KEY UPDATE account_number=VALUES(account_number),account_type=VALUES(account_type),active=VALUES(active),updated_at=CURRENT_TIMESTAMP(3),updated_by=VALUES(updated_by)",
+          [method, value.number, value.type, Boolean(value.number), req.user.id]
+        );
+      }
+      await client.query(
+        "INSERT INTO audit_logs(id,actor_id,action,entity_type,details) VALUES(?,?,'payment_numbers_updated','payment_settings',?)",
+        [require("node:crypto").randomUUID(), req.user.id, JSON.stringify({ configured: Object.entries(parsed.data.settings).filter(([, value]) => value.number).map(([key]) => key) })]
+      );
+      await client.commit();
+      return res.json({ ok: true });
+    } catch (error) {
+      try { await client.rollback(); } catch {}
+      throw error;
+    } finally { client.release(); }
+  }));
+
+  app.get("/api/admin/crypto-payment-settings", requireAuth, requireAdmin, asyncRoute(async (_req, res) => {
+    const result = await pool.query("SELECT bep20_address,binance_pay_id,usdt_bdt_rate FROM crypto_payment_settings WHERE id=TRUE LIMIT 1");
+    return res.json(result.rows[0] || { bep20_address: "", binance_pay_id: "", usdt_bdt_rate: 0 });
+  }));
+
+  app.put("/api/admin/crypto-payment-settings", requireAuth, requireAdmin, asyncRoute(async (req, res) => {
+    const parsed = z.object({
+      bep20_address: z.string().trim().max(120).default(""),
+      binance_pay_id: z.string().trim().max(80).default(""),
+      usdt_bdt_rate: z.number().positive().max(10000)
+    }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Enter a valid USDT rate and receiving details." });
+    const v = parsed.data;
+    await pool.query(
+      "INSERT INTO crypto_payment_settings(id,bep20_address,binance_pay_id,usdt_bdt_rate,updated_at,updated_by) VALUES(TRUE,?,?,?,CURRENT_TIMESTAMP(3),?) ON DUPLICATE KEY UPDATE bep20_address=VALUES(bep20_address),binance_pay_id=VALUES(binance_pay_id),usdt_bdt_rate=VALUES(usdt_bdt_rate),updated_at=CURRENT_TIMESTAMP(3),updated_by=VALUES(updated_by)",
+      [v.bep20_address, v.binance_pay_id, v.usdt_bdt_rate, req.user.id]
+    );
+    return res.json({ ok: true });
+  }));
+
   app.get("/api/public/money-limits", asyncRoute(async (_req, res) => {
     const result = await pool.query(
       "SELECT minimum_deposit_bdt,minimum_withdrawal_bdt FROM money_request_settings WHERE id=TRUE LIMIT 1"
