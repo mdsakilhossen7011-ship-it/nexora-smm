@@ -12,7 +12,7 @@ This audit compares the startup DDL chain in server/index.js (around lines 1440â
 | Unique index on upper(referral_code) | Draft has a UNIQUE column under case-insensitive collation | Verify actual Jinix collation and duplicate data first; do not assume exact parity |
 | users_referred_by_idx | Not declared in the MySQL draft | Add a normal index |
 | ticket_messages_created_at_idx | Not declared in the MySQL draft | Add a normal index |
-| Partial unique index on money_requests(method, lower(trx_id)) for deposits with non-null trx_id | Not represented | Implement equivalent safe uniqueness strategy after checking duplicates; MySQL has no direct PostgreSQL partial-index equivalent |
+| Partial unique index on money_requests(method, lower(trx_id)) for deposits with non-null trx_id | Represented by a stored generated `deposit_trx_key` column plus a unique index | Check existing duplicate deposit transactions before importing; the generated-column strategy is covered by the disposable MySQL 8 schema test |
 | Legacy SMMEXO/provider-service cleanup UPDATE | Not represented | Decide whether this historical data cleanup is still required; do not silently run it during import |
 | Free Fire package seed inserts | Not represented | Make a separate idempotent seed migration; verify existing services before adding anything |
 | Default singleton rows for crypto payment, money request, referral and currency settings | Some included, some missing | Add explicit idempotent seed steps for every required singleton; preserve existing values |
@@ -24,11 +24,11 @@ This audit compares the startup DDL chain in server/index.js (around lines 1440â
 - Runtime permits money-request methods bkash, nagad, rocket, upay, usdt_bep20, and binance_pay; the draft includes these values.
 - Runtime startup adds provider metadata columns to services and provider_remains / provider_error to orders; the draft includes them.
 - The draft contains standalone ALTER TABLE ... ADD COLUMN statements. They are not idempotent and will fail if run twice. Convert them into versioned migrations with schema-version tracking before any execution.
-- The MySQL draft has not been run against MySQL 8. No live schema compatibility claim is made.
+- The MySQL draft has been executed twice consecutively against a disposable MySQL 8.4 database in CI. This validates fresh-database creation and reapplication only; no live Jinix database or imported production data has been tested.
 
 ## Safe next steps
 
-1. Write numbered, rerunnable MySQL migrations with a schema-version table.
+1. Add versioned upgrade migrations for existing MySQL databases; the fresh-install schema itself is now rerunnable.
 2. Add missing indexes and carefully model the partial unique deposit constraint.
 3. Move all backfills and seed operations into separate reviewed migrations.
 4. Test migration twice on an empty disposable MySQL 8 database and once on a representative copy.
