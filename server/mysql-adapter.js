@@ -1,8 +1,8 @@
 "use strict";
 
-// Transitional adapter for NEWLY CONVERTED MySQL SQL only.
-// It is deliberately not wired into server/index.js yet: the application still
-// contains PostgreSQL SQL and must remain on PostgreSQL until conversion/tests pass.
+// Adapter for NEWLY CONVERTED MySQL SQL only.
+// It is used by the opt-in mysql-runtime.js entry point, never by the PostgreSQL
+// server/index.js. Keep production on PostgreSQL until migration gates pass.
 
 function normalizeMysqlResult(driverResult) {
   if (!Array.isArray(driverResult) || driverResult.length < 1) {
