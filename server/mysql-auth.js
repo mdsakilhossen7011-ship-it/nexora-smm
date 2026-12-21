@@ -98,5 +98,6 @@ module.exports = {
   findActiveReferrer,
   initializeUserFinancialAccounts,
   findLoginUser,
+  findAuthenticatedUser,
   deleteSession
 };
