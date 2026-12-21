@@ -1,0 +1,53 @@
+# NEXORA PostgreSQL to MySQL conversion audit
+
+Branch: `mysql-migration`
+
+This is a source-level inventory, not a claim that runtime migration is complete. It is kept separate from production and must be refreshed as conversion work lands.
+
+## Current verified baseline
+
+- The latest checked GitHub Actions run for commit `7c31d5a418bacfc239f8754caddc141451f7f41a` completed successfully. Its job ran npm install, JavaScript syntax checks, and automated tests including MySQL 8 integration tests.
+- `server/index.js` is still the PostgreSQL runtime entry point and imports `pg`.
+- The entry point contains approximately 417 lines with database calls.
+- Static scan of `server/index.js` found:
+  - 491 numbered PostgreSQL placeholders (`$1`, `$2`, ...).
+  - 37 `RETURNING` clauses.
+  - 13 `ON CONFLICT` clauses.
+  - 101 PostgreSQL casts.
+  - 25 `ILIKE` clauses.
+  - 16 aggregate `FILTER` clauses.
+  - 6 PostgreSQL interval expressions.
+  - 24 `FOR UPDATE` / `FOR SHARE` clauses.
+- A comparison of explicit startup `CREATE TABLE` statements against the draft MySQL schema found no missing startup-created table names. This does not prove full column, index, constraint, or runtime-query parity.
+- Fourteen startup `ALTER TABLE ADD COLUMN` operations were identified for parity review:
+  - `money_requests.conversion_rate`
+  - `money_requests.crypto_amount`
+  - `orders.provider_error`
+  - `orders.provider_remains`
+  - `services.cost_per_1000_minor`
+  - `services.provider_cancel`
+  - `services.provider_delivery_time`
+  - `services.provider_refill`
+  - `services.provider_type`
+  - `services.supplier_rate_usd_per_1000`
+  - `support_attachments.data`
+  - `support_attachments.mime_type`
+  - `users.referral_code`
+  - `users.referred_by`
+
+## Required completion gates
+
+1. Convert every remaining PostgreSQL query in `server/index.js` and supporting modules, preserving parameter binding and result shapes.
+2. Integrate the isolated MySQL route modules into a dedicated MySQL runtime entry point; do not mount duplicate routes alongside the PostgreSQL implementation.
+3. Verify transaction boundaries, row locks, wallet ledger idempotency, order refunds, deposit transaction uniqueness, and webhook replay handling.
+4. Verify complete schema parity: columns, types, nullability, defaults, indexes, unique constraints, foreign keys, and seed data.
+5. Add disposable-MySQL integration coverage for auth, user sessions, wallet/deposit/withdrawal, order create/refund/sync, admin actions, support attachments, referrals, developer API, and both suppliers.
+6. Obtain and verify a fresh Neon export; restore only into a separate Jinix MySQL database; compare row counts and critical financial totals before any cutover.
+7. Keep Render/Neon production unchanged until all gates pass and the owner explicitly approves the cutover.
+
+## Safety notes
+
+- Do not execute `database/schema.mysql.draft.sql` or the MySQL migration runner against production.
+- The current MySQL draft has 25 `CREATE TABLE IF NOT EXISTS` definitions, but it is not yet an approved complete production schema.
+- The MySQL migration runner applies only date-prefixed files in `database/migrations/mysql`; the draft schema is deliberately excluded.
+- No Jinix database import, production environment change, DNS change, or production deployment is authorized by this audit.
