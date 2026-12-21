@@ -11,22 +11,24 @@ function declaredTables(sql) {
   )].map(match => match[1]);
 }
 
-test("MySQL draft includes every table declared by the PostgreSQL baseline", async () => {
+test("MySQL draft and applied migration include every PostgreSQL baseline and startup table", async () => {
   const root = path.join(__dirname, "..", "database");
-  const [postgresSql, startupSql, mysqlSql] = await Promise.all([
+  const [postgresSql, startupSql, draftSql, migrationSql] = await Promise.all([
     fs.readFile(path.join(root, "schema.sql"), "utf8"),
     fs.readFile(path.join(__dirname, "..", "server", "index.js"), "utf8"),
-    fs.readFile(path.join(root, "schema.mysql.draft.sql"), "utf8")
+    fs.readFile(path.join(root, "schema.mysql.draft.sql"), "utf8"),
+    fs.readFile(path.join(root, "migrations/mysql/20261221_initial_schema.sql"), "utf8")
   ]);
   const postgresTables = [...new Set([...declaredTables(postgresSql), ...declaredTables(startupSql)])];
-  const mysqlTables = new Set(declaredTables(mysqlSql));
-
   assert.ok(postgresTables.length > 0, "PostgreSQL schema and startup table declarations must be detectable");
-  const missing = postgresTables.filter(table => !mysqlTables.has(table));
-  assert.deepEqual(missing, [], "MySQL draft is missing a PostgreSQL schema/startup table");
+  const missing = [];
+  for (const [label, sql] of [["draft", draftSql], ["applied migration", migrationSql]]) {
+    const mysqlTables = new Set(declaredTables(sql));
+    for (const table of postgresTables) if (!mysqlTables.has(table)) missing.push(label + ": " + table);
+  }
+  assert.deepEqual(missing, [], "MySQL draft or applied migration is missing a PostgreSQL schema/startup table");
 
-  // Extra MySQL tables are intentional operational/runtime additions. This test
-  // guards against dropping either schema.sql or startup-created PostgreSQL tables.
+  // Extra MySQL tables are intentional operational/runtime additions.
 });
 
 
@@ -129,8 +131,14 @@ test("MySQL schema preserves PostgreSQL foreign-key relationships", async () => 
     }
   }
   const expected = new Set(sources.flatMap(source => [...foreignKeyEdges(source)]));
-  const mysqlSql = await fs.readFile(path.join(root, "database/schema.mysql.draft.sql"), "utf8");
-  const actual = foreignKeyEdges(mysqlSql);
-  const missing = [...expected].filter(edge => !actual.has(edge));
-  assert.deepEqual(missing, [], "MySQL schema is missing PostgreSQL foreign-key relationships");
+  const mysqlFiles = [
+    ["draft", path.join(root, "database/schema.mysql.draft.sql")],
+    ["applied migration", path.join(root, "database/migrations/mysql/20261221_initial_schema.sql")]
+  ];
+  const missing = [];
+  for (const [label, file] of mysqlFiles) {
+    const actual = foreignKeyEdges(await fs.readFile(file, "utf8"));
+    for (const edge of expected) if (!actual.has(edge)) missing.push(label + ": " + edge);
+  }
+  assert.deepEqual(missing, [], "MySQL draft or applied migration is missing PostgreSQL foreign-key relationships");
 });
