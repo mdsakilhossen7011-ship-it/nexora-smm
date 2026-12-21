@@ -59,3 +59,15 @@ The following items above are now verified in disposable MySQL 8.4 CI and should
 - The real-MySQL CI run for commit `41cb0eb` completed successfully with 217 tests passed, zero failed, zero skipped. Earlier real-MySQL admin-read and wallet integration runs also passed.
 
 Still not verified: all mutating financial/admin routes, order lifecycle and supplier network behavior, Google OAuth, developer API end-to-end, referral payouts, webhook replay/refunds, full column-level parity, and restore from a real Neon export.
+## Expanded MySQL integration coverage — 2026-12-21
+
+GitHub Actions run `50736422938` completed successfully: 219 tests passed, 0 failed, 0 skipped. Its disposable MySQL 8.4 integration scenario now exercises:
+
+- Deposit submission does not credit the wallet until approval; duplicate transaction IDs are rejected; approval credits exactly once.
+- Withdrawal submission reserves commission balance; rejection restores it; duplicate review is blocked.
+- Social order charge and wallet ledger entry are committed together; replaying the same request ID does not call the supplier twice; supplier rejection changes the order to refunded and restores the balance.
+- Admin read APIs, money-limit updates, bKash/Nagad settings updates, crypto payment settings updates, and protected admin/support pages.
+- Support attachment binary bytes round-trip through `LONGBLOB` unchanged.
+- PostgreSQL-to-MySQL table/column coverage, type-family and nullability parity, and required defaults are checked in CI.
+
+Remaining financial gaps are concurrent multi-request stress tests on a restored real dataset, full FF Reseller webhook replay and admin reconciliation, Google OAuth, supplier sync edge cases, and every remaining mutating admin endpoint.
