@@ -7,15 +7,15 @@ function asyncRoute(handler) {
 }
 
 function registerMysqlDeveloperApiRoute(app, {
-  pool, hashToken, createOrder, rateLimit = (_req, _res, next) => next()
+  pool, hashToken, createOrder, apiRateLimiter = (_req, _res, next) => next()
 }) {
   if (!app || !pool || typeof pool.query !== "function"
       || typeof hashToken !== "function" || typeof createOrder !== "function"
-      || typeof rateLimit !== "function") {
+      || typeof apiRateLimiter !== "function") {
     throw new TypeError("MySQL developer API requires app, pool, hashToken, createOrder and rateLimit.");
   }
 
-  app.post("/api/v2", rateLimit, asyncRoute(async (req, res) => {
+  app.post("/api/v2", apiRateLimiter, asyncRoute(async (req, res) => {
     const apiKey = String(req.body?.key || req.headers["x-api-key"] || "");
     const action = String(req.body?.action || "").trim().toLowerCase();
     if (!/^nx_live_[A-Za-z0-9_-]{30,}$/.test(apiKey)) {
