@@ -156,3 +156,37 @@ test("MySQL runtime starts cleanup only after the startup migration is recorded"
   await runtime.close();
   assert.equal(ended, true);
 });
+
+test("MySQL runtime refuses background jobs until versioned migrations are applied", async () => {
+  const pool = fakePool();
+  const runtime = createMysqlRuntime({
+    env: { SESSION_SECRET: "nexora-test-session-secret-at-least-32-characters" },
+    pool
+  });
+  await assert.rejects(runtime.startBackgroundJobs(), /schema migrations are incomplete/);
+  await runtime.close();
+});
+
+test("MySQL runtime starts recurring cleanup only after startup backfill is recorded", async () => {
+  const statements = [];
+  const pool = {
+    query: async sql => {
+      statements.push(sql);
+      if (/SELECT version FROM schema_migrations/i.test(sql)) {
+        return { rows: [{ version: "20261221_startup_data_backfill.sql" }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    end: async () => {}
+  };
+  const runtime = createMysqlRuntime({
+    env: { SESSION_SECRET: "nexora-test-session-secret-at-least-32-characters" },
+    pool
+  });
+  await runtime.startBackgroundJobs();
+  const afterFirstStart = statements.length;
+  await runtime.startBackgroundJobs();
+  assert.equal(statements.length, afterFirstStart, "background cleanup should only be scheduled once");
+  assert.ok(statements.some(sql => /DELETE FROM ticket_messages/i.test(sql)));
+  await runtime.close();
+});
