@@ -11,11 +11,19 @@ function setup({ responses = [] } = {}) {
     get(path, ...handlers) { routes.set("GET " + path, handlers[handlers.length - 1]); },
     patch(path, ...handlers) { routes.set("PATCH " + path, handlers[handlers.length - 1]); }
   };
-  const pool = {
+  const client = {
+    async begin() { calls.push({ sql: "BEGIN", params: [] }); },
+    async commit() { calls.push({ sql: "COMMIT", params: [] }); },
+    async rollback() { calls.push({ sql: "ROLLBACK", params: [] }); },
+    release() { calls.push({ sql: "RELEASE", params: [] }); },
     async query(sql, params = []) {
       calls.push({ sql, params });
       return responses.shift() || { rows: [], rowCount: 0 };
     }
+  };
+  const pool = {
+    async query(sql, params = []) { calls.push({ sql, params }); return responses.shift() || { rows: [], rowCount: 0 }; },
+    async connect() { return client; }
   };
   registerMysqlReferralRoutes(app, { pool, asyncRoute: handler => handler });
   const res = {
@@ -69,6 +77,8 @@ test("growth commission upserts settings and writes an audit record", async () =
     body: { commissionPercent: 7.5, enabled: true }, user: { id: "admin-1" }
   }, res);
   assert.equal(res.body.settings.commission_percent, "7.50");
-  assert.match(calls[0].sql, /ON DUPLICATE KEY UPDATE/);
-  assert.match(calls[2].sql, /INSERT INTO audit_logs/);
+  assert.match(calls.find(call => /ON DUPLICATE KEY UPDATE/.test(call.sql)).sql, /ON DUPLICATE KEY UPDATE/);
+  assert.match(calls.find(call => /INSERT INTO audit_logs/.test(call.sql)).sql, /INSERT INTO audit_logs/);
+  assert.equal(calls.at(-2).sql, "COMMIT");
+  assert.equal(calls.at(-1).sql, "RELEASE");
 });
