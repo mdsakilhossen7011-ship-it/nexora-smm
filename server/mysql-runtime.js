@@ -228,17 +228,29 @@ function createMysqlRuntime({ env = process.env, logger = console } = {}) {
   if (!uri) throw new Error("MYSQL_DATABASE_URL is required; PostgreSQL DATABASE_URL is not used by this runtime.");
   const pool = createMysqlAdapter(mysql, { uri, connectionLimit: env.MYSQL_CONNECTION_LIMIT || 5 });
   const app = createMysqlApp({ pool, env, logger });
-  const runCleanup = () => cleanupExpiredSupportMessages(pool);
-  runCleanup().catch(error => logger.error("Initial support message cleanup failed:", error));
-  const cleanupTimer = setInterval(() => {
-    runCleanup().catch(error => logger.error("Scheduled support message cleanup failed:", error));
-  }, 30 * 1000);
-  cleanupTimer.unref?.();
+  let cleanupTimer = null;
+  async function startBackgroundJobs() {
+    if (cleanupTimer) return;
+    const ready = await pool.query(
+      "SELECT version FROM schema_migrations WHERE version=? LIMIT 1",
+      ["20261221_startup_data_backfill.sql"]
+    );
+    if (!ready.rowCount) {
+      throw new Error("MySQL schema migrations are incomplete. Run npm run db:mysql:migrate -- apply before starting the runtime.");
+    }
+    const runCleanup = () => cleanupExpiredSupportMessages(pool);
+    runCleanup().catch(error => logger.error("Initial support message cleanup failed:", error));
+    cleanupTimer = setInterval(() => {
+      runCleanup().catch(error => logger.error("Scheduled support message cleanup failed:", error));
+    }, 30 * 1000);
+    cleanupTimer.unref?.();
+  }
   return {
     app,
     pool,
+    startBackgroundJobs,
     async close() {
-      clearInterval(cleanupTimer);
+      if (cleanupTimer) clearInterval(cleanupTimer);
       await pool.end();
     }
   };
@@ -247,13 +259,17 @@ function createMysqlRuntime({ env = process.env, logger = console } = {}) {
 if (require.main === module) {
   const runtime = createMysqlRuntime();
   const port = Number(process.env.PORT || 3000);
-  const server = runtime.app.listen(port, () => loggerInfo("NEXORA isolated MySQL runtime listening on port " + port));
-  function loggerInfo(message) { console.log(message); }
-  const shutdown = () => server.close(async () => {
-    try { await runtime.close(); } finally { process.exit(0); }
+  runtime.startBackgroundJobs().then(() => {
+    const server = runtime.app.listen(port, () => console.log("NEXORA isolated MySQL runtime listening on port " + port));
+    const shutdown = () => server.close(async () => {
+      try { await runtime.close(); } finally { process.exit(0); }
+    });
+    process.once("SIGTERM", shutdown);
+    process.once("SIGINT", shutdown);
+  }).catch(async error => {
+    console.error("MySQL runtime startup failed:", error.message);
+    try { await runtime.close(); } finally { process.exit(1); }
   });
-  process.once("SIGTERM", shutdown);
-  process.once("SIGINT", shutdown);
 }
 
 module.exports = { createMysqlApp, createMysqlRuntime, cleanupExpiredSupportMessages };
