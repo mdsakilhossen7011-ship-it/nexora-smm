@@ -6,6 +6,7 @@ const {
   parseArgs,
   parseMysqlUrl,
   convertValue,
+  preflightSourceLengthLimits,
   runImport
 } = require("../scripts/mysql-import-postgres");
 
@@ -67,4 +68,14 @@ test("PostgreSQL importer refuses an apply without replace-target and exact DB c
     pgClientFactory: () => { throw new Error("should not connect"); },
     mysqlConnectionFactory: () => { throw new Error("should not connect"); }
   }), /must exactly match/);
+});
+
+
+test("PostgreSQL importer rejects token hashes that would exceed bounded MySQL columns", async () => {
+  await assert.rejects(
+    preflightSourceLengthLimits({
+      query: async () => ({ rows: [{ total: "2" }] })
+    }, new Set(["sessions"])),
+    /Source-data length preflight failed/
+  );
 });
