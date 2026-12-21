@@ -112,6 +112,10 @@ function createMysqlAdapter(mysql, config) {
   }
   if (!config || !config.uri) throw new Error("MYSQL_DATABASE_URL is required for the isolated MySQL adapter.");
   const connection = parseMysqlUrl(config.uri);
+  const sessionTimeZone = config.sessionTimeZone || "+00:00";
+  if (!/^[+-]\d{2}:\d{2}$/.test(sessionTimeZone)) {
+    throw new Error("MySQL sessionTimeZone must be a fixed UTC offset such as +00:00.");
+  }
   const driverPool = mysql.createPool({
     ...connection,
     waitForConnections: true,
@@ -125,10 +129,6 @@ function createMysqlAdapter(mysql, config) {
     timezone: "Z",
     flags: ["FOUND_ROWS"]
   });
-  const sessionTimeZone = config.sessionTimeZone || "+00:00";
-  if (!/^[+-]\d{2}:\d{2}$/.test(sessionTimeZone)) {
-    throw new Error("MySQL sessionTimeZone must be a fixed UTC offset such as +00:00.");
-  }
   if (typeof driverPool.on === "function") {
     driverPool.on("connection", connection => {
       connection.query("SET time_zone = '" + sessionTimeZone + "'", error => {
