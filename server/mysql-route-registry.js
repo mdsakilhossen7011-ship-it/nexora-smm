@@ -91,10 +91,6 @@ function createMysqlRouteContext(dependencies = {}) {
   if (typeof context.checkFFResellerUid !== "function") {
     context.checkFFResellerUid = uid => ffProvider.checkFFResellerUid(uid, context.ffResellerRequest);
   }
-
-  if (typeof context.checkFFResellerUid !== "function") {
-    context.checkFFResellerUid = uid => ffProvider.checkFFResellerUid(uid, context.ffResellerRequest);
-  }
   return context;
 }
 
