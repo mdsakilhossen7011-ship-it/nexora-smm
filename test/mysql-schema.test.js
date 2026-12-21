@@ -187,6 +187,32 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         assert.equal(profileBody.user.email, email);
         assert.equal(String(profileBody.user.balance_minor), "0");
 
+        // Verify support attachment bytes survive a real MySQL LONGBLOB round-trip.
+        const ticketId = require("node:crypto").randomUUID();
+        const messageId = require("node:crypto").randomUUID();
+        const attachmentId = require("node:crypto").randomUUID();
+        const attachmentBytes = Buffer.from([0, 255, 16, 128, 65, 10, 13, 0]);
+        await runtimePool.query(
+          "INSERT INTO support_tickets(id,user_id,subject) VALUES(?,?,?)",
+          [ticketId, registered.user.id, "MySQL binary round-trip test"]
+        );
+        await runtimePool.query(
+          "INSERT INTO ticket_messages(id,ticket_id,sender_id,message) VALUES(?,?,?,?)",
+          [messageId, ticketId, registered.user.id, "Binary attachment test"]
+        );
+        await runtimePool.query(
+          "INSERT INTO support_attachments(id,message_id,public_id,secure_url,format,bytes,data,mime_type) VALUES(?,?,?,?,?,?,?,?)",
+          [attachmentId, messageId, "mysql-runtime-" + attachmentId, "https://example.invalid/test.png", "png", attachmentBytes.length, attachmentBytes, "image/png"]
+        );
+        const attachment = await runtimePool.query(
+          "SELECT data,mime_type,bytes FROM support_attachments WHERE id=?",
+          [attachmentId]
+        );
+        assert.equal(attachment.rowCount, 1);
+        assert.deepEqual(attachment.rows[0].data, attachmentBytes);
+        assert.equal(attachment.rows[0].mime_type, "image/png");
+        assert.equal(Number(attachment.rows[0].bytes), attachmentBytes.length);
+
         const login = await fetch(base + "/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
