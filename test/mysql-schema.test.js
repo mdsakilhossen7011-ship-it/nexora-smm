@@ -37,13 +37,15 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
     const [versionRows] = await connection.query("SELECT VERSION() AS version");
     assert.match(String(versionRows[0].version), /^8\./, "Integration target must be MySQL 8.x");
 
-    for (let index = 0; index < statements.length; index += 1) {
-      try {
-        await connection.query(statements[index]);
-      } catch (error) {
-        error.message = "MySQL schema statement " + (index + 1) + " failed: " + error.message
-          + "\nSQL: " + statements[index].slice(0, 1200);
-        throw error;
+    for (let pass = 1; pass <= 2; pass += 1) {
+      for (let index = 0; index < statements.length; index += 1) {
+        try {
+          await connection.query(statements[index]);
+        } catch (error) {
+          error.message = "MySQL schema pass " + pass + ", statement " + (index + 1) + " failed: " + error.message
+            + "\nSQL: " + statements[index].slice(0, 1200);
+          throw error;
+        }
       }
     }
 
