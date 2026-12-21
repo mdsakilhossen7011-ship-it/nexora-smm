@@ -17,6 +17,7 @@ function parseArgs(argv = process.argv) {
   const options = {
     apply: false,
     replaceTarget: false,
+    sourceBackupVerified: false,
     confirmTarget: "",
     tables: null,
     batchSize: DEFAULT_BATCH_SIZE
@@ -24,6 +25,7 @@ function parseArgs(argv = process.argv) {
   for (const arg of argv.slice(2)) {
     if (arg === "--apply") options.apply = true;
     else if (arg === "--replace-target") options.replaceTarget = true;
+    else if (arg === "--source-backup-verified") options.sourceBackupVerified = true;
     else if (arg.startsWith("--confirm-target=")) options.confirmTarget = arg.slice("--confirm-target=".length);
     else if (arg.startsWith("--tables=")) {
       options.tables = arg.slice("--tables=".length).split(",").map(value => value.trim()).filter(Boolean);
@@ -320,6 +322,7 @@ async function runImport({
   mysqlUrl = process.env.MYSQL_DATABASE_URL,
   apply = false,
   replaceTarget = false,
+  sourceBackupVerified = false,
   confirmTarget = "",
   tables = null,
   batchSize = DEFAULT_BATCH_SIZE,
@@ -329,6 +332,9 @@ async function runImport({
   if (!sourceUrl) throw new Error("SOURCE_DATABASE_URL is required for PostgreSQL export/import.");
   if (!mysqlUrl) throw new Error("MYSQL_DATABASE_URL is required for the MySQL target.");
   const targetInfo = parseMysqlUrl(mysqlUrl);
+  if (apply && !sourceBackupVerified) {
+    throw new Error("Refusing to write: create and verify a fresh PostgreSQL dump first, then add --source-backup-verified.");
+  }
   if (apply && !replaceTarget) throw new Error("Refusing to write: add --replace-target to explicitly authorize replacing target application tables.");
   if (apply && confirmTarget !== targetInfo.database) {
     throw new Error("Refusing to write: --confirm-target must exactly match the MySQL database name.");
