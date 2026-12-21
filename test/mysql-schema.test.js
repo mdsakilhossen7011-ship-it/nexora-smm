@@ -315,7 +315,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
             reviewedBy: registered.user.id,
             note: "Duplicate review must not apply twice"
           }),
-          error => error.code === "MONEY_REQUEST_NOT_FOUND"
+          error => error.code === "MONEY_REQUEST_ALREADY_REVIEWED"
         );
 
                 // Verify support attachment bytes survive a real MySQL LONGBLOB round-trip.
