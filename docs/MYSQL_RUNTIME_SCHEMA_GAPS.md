@@ -62,7 +62,7 @@ The following items above are now verified in disposable MySQL 8.4 CI and should
 Still not verified: every mutating financial/admin route, concurrent multi-request stress, live supplier network behavior and FF success/completion reconciliation, Google OAuth, developer API end-to-end, referral payouts, complete index/constraint/FK/collation parity across all tables, and restore from a real Neon export.
 ## Expanded MySQL integration coverage — 2026-12-21
 
-GitHub Actions run `50738043238` completed successfully: 228 tests passed, 0 failed, 0 skipped. Its disposable MySQL 8.4 integration scenario now exercises:
+GitHub Actions run `50738265216` completed successfully: 228 tests passed, 0 failed, 0 skipped. Its disposable MySQL 8.4 integration scenario now exercises:
 
 - Deposit submission does not credit the wallet until approval; duplicate transaction IDs are rejected; approval credits exactly once.
 - Withdrawal submission reserves commission balance; rejection restores it; duplicate review is blocked.
