@@ -5,6 +5,8 @@
 // MySQL entry point must opt in explicitly after supplying its own pool and
 // authentication/supplier helpers.
 const { createRequireAdmin } = require("./mysql-auth");
+const smmCoder = require("./smmcoder");
+const orderSync = require("./mysql-order-sync");
 
 const routeModules = [
   ["./mysql-health-route", "registerMysqlHealthRoute"],
@@ -33,6 +35,20 @@ const routeModules = [
   ["./mysql-free-fire-uid-route", "registerMysqlFreeFireUidRoute"]
 ];
 
+const REQUIRED_FF_HELPERS = [
+  "ffResellerRequest",
+  "checkFFResellerUid",
+  "ffProviderStatus",
+  "createFFWebhookToken"
+];
+
+function assertMysqlRouteDependencies(dependencies) {
+  const missing = REQUIRED_FF_HELPERS.filter(name => typeof dependencies[name] !== "function");
+  if (missing.length) {
+    throw new TypeError("MySQL route registry requires verified FF Reseller helpers: " + missing.join(", "));
+  }
+}
+
 function registerMysqlRoutes(app, dependencies = {}) {
   if (!app || typeof app.get !== "function" || typeof app.post !== "function") {
     throw new TypeError("MySQL route registry requires an Express-compatible app.");
@@ -40,22 +56,25 @@ function registerMysqlRoutes(app, dependencies = {}) {
   if (!dependencies.pool || typeof dependencies.pool.query !== "function") {
     throw new TypeError("MySQL route registry requires a MySQL adapter pool.");
   }
-  const context = { ...dependencies };
+
+  // Fail before mounting even the health/auth routes. A partially mounted app
+  // can look healthy while supplier-backed order endpoints are unavailable.
+  assertMysqlRouteDependencies(dependencies);
+
+  const context = {
+    ...dependencies,
+    smmCoderRequest: dependencies.smmCoderRequest || smmCoder.request
+  };
   const registered = [];
+
   for (const [modulePath, exportName] of routeModules) {
     const register = require(modulePath)[exportName];
     if (typeof register !== "function") {
       throw new TypeError("Missing MySQL route registration export: " + modulePath + "." + exportName);
     }
 
-    // Auth and order modules provide middleware/handlers consumed by later
-    // route modules. Capture those explicit exports rather than silently
-    // mounting downstream endpoints without their dependencies.
-    if (exportName === "registerMysqlFFWebhookRoute" && typeof context.refundOrder !== "function") {
-      context.refundOrder = require("./mysql-order-sync").refundFFResellerOrder.bind(null, context.pool);
-    }
-    const result = register(app, context);
     if (exportName === "registerMysqlAuthRoutes") {
+      const result = register(app, context);
       if (!result || typeof result.requireAuth !== "function") {
         throw new TypeError("MySQL auth route module did not provide requireAuth middleware.");
       }
@@ -63,16 +82,40 @@ function registerMysqlRoutes(app, dependencies = {}) {
       if (typeof context.requireAdmin !== "function") {
         context.requireAdmin = createRequireAdmin(context.requireAuth);
       }
+      registered.push(exportName);
+      continue;
     }
+
     if (exportName === "registerMysqlOrderCreateRoutes") {
+      const result = register(app, context);
       if (!result || typeof result.createOrder !== "function") {
         throw new TypeError("MySQL order module did not provide its createOrder handler.");
       }
       context.createOrder = result.createOrder;
+      registered.push(exportName);
+      continue;
     }
+
+    if (exportName === "registerMysqlOrderReadRoutes") {
+      context.syncSmmCoderOrder = context.syncSmmCoderOrder ||
+        ((orderId, userId) => orderSync.syncSmmCoderOrder(context.pool, orderId, userId, context.smmCoderRequest, context.logger));
+      context.syncFFResellerOrder = context.syncFFResellerOrder ||
+        ((orderId, userId) => orderSync.syncFFResellerOrder(context.pool, orderId, userId,
+          context.ffResellerRequest, context.ffProviderStatus, context.logger));
+    }
+
+    if (exportName === "registerMysqlFFWebhookRoute" && typeof context.refundOrder !== "function") {
+      context.refundOrder = orderSync.refundFFResellerOrder.bind(null, context.pool);
+    }
+
+    register(app, context);
     registered.push(exportName);
   }
   return registered;
 }
 
-module.exports = { registerMysqlRoutes, MYSQL_ROUTE_MODULES: routeModules.map(([, name]) => name) };
+module.exports = {
+  registerMysqlRoutes,
+  assertMysqlRouteDependencies,
+  MYSQL_ROUTE_MODULES: routeModules.map(([, name]) => name)
+};
