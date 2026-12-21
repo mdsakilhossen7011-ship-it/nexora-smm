@@ -26,7 +26,7 @@ function setup({ responses = [], transactionResponses = [], overrides = {} } = {
     }
   };
   const noop = async () => {};
-  registerMysqlOrderCreateRoutes(app, {
+  const registration = registerMysqlOrderCreateRoutes(app, {
     pool,
     requireAuth: noop,
     smmCoderRequest: noop,
@@ -43,8 +43,14 @@ function setup({ responses = [], transactionResponses = [], overrides = {} } = {
     status(code) { this.statusCode = code; return this; },
     json(body) { this.body = body; return this; }
   };
-  return { routes, calls, res };
+  return { routes, calls, res, registration };
 }
+
+test("MySQL order creation exposes the same handler for the developer API", () => {
+  const { routes, registration } = setup();
+  assert.equal(typeof registration.createOrder, "function");
+  assert.equal(registration.createOrder, routes.get("/api/orders"));
+});
 
 test("MySQL order creation route registers without changing the PostgreSQL application", () => {
   const { routes } = setup();
