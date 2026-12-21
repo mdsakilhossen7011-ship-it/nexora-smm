@@ -11,6 +11,7 @@ function setup(overrides = {}) {
   const app = {
     get(path, ...handlers) { routes.set("GET " + path, handlers); },
     post(path, ...handlers) { routes.set("POST " + path, handlers); }
+    patch(path, ...handlers) { routes.set("PATCH " + path, handlers); }
   };
   const client = {
     async begin() { calls.push("begin"); },
