@@ -1,5 +1,7 @@
 "use strict";
 
+require("dotenv").config();
+
 // Guarded PostgreSQL -> MySQL data transfer. Dry-run is the default.
 // Applying replaces only the selected target application tables; schema_migrations is preserved.
 
