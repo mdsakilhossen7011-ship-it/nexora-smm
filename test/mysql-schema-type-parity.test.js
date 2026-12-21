@@ -73,7 +73,12 @@ function parseAlterTypes(sql, target) {
   while ((match = re.exec(sql))) {
     const table = match[1].toLowerCase(), column = match[2].toLowerCase();
     if (!target.has(table)) target.set(table, new Map());
-    target.get(table).set(column, column + " " + match[3].trim());
+    const existing = target.get(table).get(column) || "";
+    const preservedConstraints = [
+      /\\bNOT\\s+NULL\\b/i.test(existing) ? " NOT NULL" : "",
+      /\\bPRIMARY\\s+KEY\\b/i.test(existing) ? " PRIMARY KEY" : ""
+    ].join("");
+    target.get(table).set(column, column + " " + match[3].trim() + preservedConstraints);
   }
 }
 function typeFamily(definition) {
