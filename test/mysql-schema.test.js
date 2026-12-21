@@ -256,6 +256,44 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         assert.equal(attachment.rows[0].mime_type, "image/png");
         assert.equal(Number(attachment.rows[0].bytes), attachmentBytes.length);
 
+        // Promote only this disposable test account and exercise admin reads.
+        await runtimePool.query("UPDATE users SET role='admin' WHERE id=?", [registered.user.id]);
+        for (const endpoint of [
+          "/api/admin/users",
+          "/api/admin/services",
+          "/api/admin/orders",
+          "/api/admin/money-requests",
+          "/api/admin/activity",
+          "/api/admin/real-ads/orders",
+          "/api/admin/smmcoder/status",
+          "/api/admin/growth",
+          "/api/admin/maintenance",
+          "/api/admin/currency",
+          "/api/admin/platform-currency",
+          "/api/admin/platform-currency/preview",
+          "/api/admin/system",
+          "/api/admin/payment-settings",
+          "/api/admin/crypto-payment-settings",
+          "/api/admin/money-limits",
+          "/api/admin/announcements",
+          "/api/admin/notifications",
+          "/api/admin/support/tickets"
+        ]) {
+          const response = await fetch(base + endpoint, {
+            headers: { Cookie: registrationCookie }
+          });
+          assert.equal(response.status, 200, "admin endpoint should work against real MySQL: " + endpoint);
+          await response.json();
+        }
+        const adminPage = await fetch(base + "/admin.html", {
+          headers: { Cookie: registrationCookie }
+        });
+        assert.equal(adminPage.status, 200, "active MySQL admin session should open admin.html");
+        const supportAdminPage = await fetch(base + "/support-admin.html", {
+          headers: { Cookie: registrationCookie }
+        });
+        assert.equal(supportAdminPage.status, 200, "active MySQL admin session should open support-admin.html");
+
         const login = await fetch(base + "/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
