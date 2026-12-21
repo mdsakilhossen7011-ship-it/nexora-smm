@@ -1,5 +1,7 @@
 "use strict";
 
+const { randomUUID } = require("node:crypto");
+
 const { proportionalRefundMinor } = require("./currency");
 const { readCurrencyStateForUpdate, insertWalletLedgerEntry } = require("./mysql-wallet");
 
@@ -175,10 +177,23 @@ async function syncFFResellerOrder(pool, orderId, userId, ffResellerRequest, ffP
     return;
   }
   if (state === "completed") {
-    await pool.query(
-      "INSERT INTO ff_reseller_webhook_events(order_id,provider_order_id,status,payload) SELECT ?,?,'completed',? WHERE NOT EXISTS (SELECT 1 FROM ff_reseller_webhook_events WHERE order_id=? AND status='completed' AND created_at>CURRENT_TIMESTAMP(3)-INTERVAL 1 DAY)",
-      [orderId, found.rows[0].provider_order_id, JSON.stringify({ source: "supplier_status_api" }), orderId]
-    );
+    await inTransaction(pool, async client => {
+      const locked = await client.query(
+        "SELECT id FROM orders WHERE id=? AND user_id=? LIMIT 1 FOR UPDATE",
+        [orderId, userId]
+      );
+      if (!locked.rowCount) return;
+      const recent = await client.query(
+        "SELECT id FROM ff_reseller_webhook_events WHERE order_id=? AND status='completed' AND created_at>CURRENT_TIMESTAMP(3)-INTERVAL 1 DAY LIMIT 1",
+        [orderId]
+      );
+      if (!recent.rowCount) {
+        await client.query(
+          "INSERT INTO ff_reseller_webhook_events(id,order_id,provider_order_id,status,payload) VALUES(?,?,?,'completed',?)",
+          [randomUUID(), orderId, found.rows[0].provider_order_id, JSON.stringify({ source: "supplier_status_api" })]
+        );
+      }
+    });
     logger.info("FF Reseller supplier reports completed; awaiting customer confirmation:", { orderId });
     return;
   }
