@@ -54,14 +54,7 @@ function assertMysqlRouteDependencies(dependencies) {
   }
 }
 
-function registerMysqlRoutes(app, dependencies = {}) {
-  if (!app || typeof app.get !== "function" || typeof app.post !== "function") {
-    throw new TypeError("MySQL route registry requires an Express-compatible app.");
-  }
-  if (!dependencies.pool || typeof dependencies.pool.query !== "function") {
-    throw new TypeError("MySQL route registry requires a MySQL adapter pool.");
-  }
-
+function createMysqlRouteContext(dependencies = {}) {
   const context = {
     ...dependencies,
     z: dependencies.z || z,
@@ -98,6 +91,22 @@ function registerMysqlRoutes(app, dependencies = {}) {
   if (typeof context.checkFFResellerUid !== "function") {
     context.checkFFResellerUid = uid => ffProvider.checkFFResellerUid(uid, context.ffResellerRequest);
   }
+
+  if (typeof context.checkFFResellerUid !== "function") {
+    context.checkFFResellerUid = uid => ffProvider.checkFFResellerUid(uid, context.ffResellerRequest);
+  }
+  return context;
+}
+
+function registerMysqlRoutes(app, dependencies = {}) {
+  if (!app || typeof app.get !== "function" || typeof app.post !== "function") {
+    throw new TypeError("MySQL route registry requires an Express-compatible app.");
+  }
+  if (!dependencies.pool || typeof dependencies.pool.query !== "function") {
+    throw new TypeError("MySQL route registry requires a MySQL adapter pool.");
+  }
+
+  const context = createMysqlRouteContext(dependencies);
   // Validate the fully resolved dependencies before mounting any route.
   assertMysqlRouteDependencies(context);
   const registered = [];
@@ -152,5 +161,6 @@ function registerMysqlRoutes(app, dependencies = {}) {
 module.exports = {
   registerMysqlRoutes,
   assertMysqlRouteDependencies,
+  createMysqlRouteContext,
   MYSQL_ROUTE_MODULES: routeModules.map(([, name]) => name)
 };
