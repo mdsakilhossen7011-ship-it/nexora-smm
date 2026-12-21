@@ -102,7 +102,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       "utf8"
     );
     const startupStatements = startupSql
-      .replace(/^\\s*--.*$/gm, "")
+      .replace(/^\s*--.*$/gm, "")
       .split(";")
       .map(statement => statement.trim())
       .filter(Boolean);
