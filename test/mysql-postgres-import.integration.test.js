@@ -100,7 +100,7 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
     const startupEnd = serverSource.indexOf("const server=app.listen", startupStart);
     assert.ok(startupStart >= 0 && startupEnd > startupStart, "PostgreSQL startup DDL block must be detectable");
     const startupBlock = serverSource.slice(startupStart, startupEnd);
-    const startupStatements = [...startupBlock.matchAll(/pool\\.query\\("([^"]+)"\\)/g)].map(match => match[1]);
+    const startupStatements = [...startupBlock.matchAll(/pool\.query\("([^"]+)"\)/g)].map(match => match[1]);
     assert.ok(startupStatements.length >= 25, "fixture should apply the PostgreSQL startup DDL and seed statements");
     for (const statement of startupStatements) await source.query(statement);
 
@@ -120,7 +120,6 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
     const applied = await runImport({
       sourceUrl: process.env.POSTGRES_TEST_URL,
       mysqlUrl: targetUrl,
-      tables: selectedTables,
       batchSize: 2,
       apply: true,
       replaceTarget: true,
