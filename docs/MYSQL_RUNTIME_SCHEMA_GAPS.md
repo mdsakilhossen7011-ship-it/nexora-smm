@@ -10,12 +10,12 @@ This audit compares the startup DDL chain in server/index.js (around lines 1440â
 |---|---|---|
 | users.referral_code backfill from UUID for existing users | Column exists; backfill absent | Add a one-time, resumable data migration; preserve existing referral codes |
 | Unique index on upper(referral_code) | Draft has a UNIQUE column under case-insensitive collation | Verify actual Jinix collation and duplicate data first; do not assume exact parity |
-| users_referred_by_idx | Not declared in the MySQL draft | Add a normal index |
-| ticket_messages_created_at_idx | Not declared in the MySQL draft | Add a normal index |
+| users_referred_by_idx | Added inline to the MySQL draft users table | Verified by the MySQL 8 schema integration test |
+| ticket_messages_created_at_idx | Added inline to the MySQL draft ticket_messages table | Verified by the MySQL 8 schema integration test |
 | Partial unique index on money_requests(method, lower(trx_id)) for deposits with non-null trx_id | Represented by a stored generated `deposit_trx_key` column plus a unique index | Check existing duplicate deposit transactions before importing; the generated-column strategy is covered by the disposable MySQL 8 schema test |
 | Legacy SMMEXO/provider-service cleanup UPDATE | Not represented | Decide whether this historical data cleanup is still required; do not silently run it during import |
 | Free Fire package seed inserts | Not represented | Make a separate idempotent seed migration; verify existing services before adding anything |
-| Default singleton rows for crypto payment, money request, referral and currency settings | Some included, some missing | Add explicit idempotent seed steps for every required singleton; preserve existing values |
+| Default singleton rows for crypto payment, money request, referral and currency settings | Idempotent INSERT IGNORE seeds included | Verified by the MySQL 8 schema integration test; existing values are preserved |
 
 ## Important schema parity observations
 
@@ -35,3 +35,13 @@ This audit compares the startup DDL chain in server/index.js (around lines 1440â
 5. Only then test app queries and import a verified Neon export.
 
 Safety: Do not apply this draft to the live Jinix database. Do not change Render, Neon, production data, or the main branch as part of this audit.
+
+
+## Follow-up applied â€” 2026-12-21
+
+- Added `users_referred_by_idx` as an inline index in the MySQL users table. It is intentionally inline because MySQL 8 does not support PostgreSQL-style `CREATE INDEX IF NOT EXISTS`.
+- Added an integration assertion for that index.
+- Added the `ticket_messages_created_at_idx` assertion and checks for exactly one row in the five singleton settings tables.
+- The schema integration test applies the complete draft twice against a disposable MySQL 8 database. Latest CI status must be checked on the current branch head; older failed runs for the removed duplicate compatibility test are historical and not current-head failures.
+
+Still outstanding: referral-code backfill, Free Fire seed parity, legacy provider-service archival decision, and a full runtime schema/data comparison. Do not execute the draft on Jinix or production.
