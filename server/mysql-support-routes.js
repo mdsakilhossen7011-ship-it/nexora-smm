@@ -26,7 +26,7 @@ function registerMysqlSupportRoutes(app, {
   requireAdmin = (_req, _res, next) => next(),
   asyncRoute = handler => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next)
 } = {}) {
-  if (!app || !pool || typeof pool.query !== "function" || typeof pool.getConnection !== "function") {
+  if (!app || !pool || typeof pool.query !== "function" || typeof pool.connect !== "function") {
     throw new TypeError("MySQL support routes require an Express app and a transactional MySQL pool.");
   }
 
