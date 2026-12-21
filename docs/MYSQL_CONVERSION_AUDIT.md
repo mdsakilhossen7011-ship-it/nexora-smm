@@ -85,7 +85,7 @@ This is a source-level inventory, not a claim that runtime migration is complete
 - This is still partial endpoint coverage. It does not certify every write path, live supplier API connectivity, Google OAuth, or the restored production dataset.
 ## Latest end-to-end MySQL 8.4 verification — 2026-12-21
 
-- Previous CI run `50738043238` completed successfully with 228 tests passed, 0 failed, and 0 skipped.
+- Previous CI run `50737865931` completed successfully with 227 tests passed, 0 failed, and 0 skipped.
 - In addition to earlier route/security/auth checks, the disposable MySQL integration now covers deposit duplicate protection and approval credit, commission withdrawal reservation/rejection restoration, SMMCoder order acceptance/idempotent replay/provider rejection refund, admin payment/money-limit settings writes, and attachment byte preservation.
 - Schema checks now include PostgreSQL table and column coverage, type-family/nullability parity, selected column defaults, generated unique deposit keys, indexes, singleton seeds, the initial-schema/startup migration runner's idempotency, InnoDB table engines, required indexes, foreign keys/check constraints, referral-code uniqueness, and original static-asset allowlist parity.
 - The production PostgreSQL `server/index.js` and Render/Neon deployment remain untouched. These tests do not yet replace a full restore-and-regression run against a verified production export.
