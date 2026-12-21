@@ -166,7 +166,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         SESSION_SECRET: "nexora-real-mysql-test-session-secret-32-chars-minimum",
         APP_ORIGIN: "http://localhost"
       },
-      logger: { error: (...args) => runtimeErrors.push(args.map(value => value && (value.stack || value.message) || String(value)).join(" ")) },
+      logger: { error: (...args) => runtimeErrors.push(args.map(value => value && (value.stack || value.message) || String(value)).join(" ")), info() {}, warn() {} },
       routeDependencies: {
         secret: "mysql-disposable-ff-webhook-secret",
         smmCoderRequest: async (action, payload) => {
