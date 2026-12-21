@@ -84,5 +84,6 @@ Do not use `npm start` for the MySQL project: that remains the original PostgreS
 - Keep Render/Neon production running until a verified PostgreSQL export has been restored and all account, balance, order, deposit, withdrawal, support, admin, Google sign-in, and supplier checks pass.
 - Before Google sign-in cutover, add the final Jinix HTTPS origin to the existing Google OAuth client's authorized JavaScript origins; keep the Render origin until the new origin is verified.
 - Take and verify a source ZIP, environment/API configuration backup, and PostgreSQL dump before any cutover.
+- Copy the current Render environment values for `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `SMM_PROVIDER_API_KEY`, `SMM_PROVIDER_BASE_URL` (if customized), and `FF_RESELLER_API_KEY` into Jinix's private environment settings. Keep secrets out of GitHub, `.env.example`, and ChatGPT messages; do not replace the PostgreSQL `DATABASE_URL` with the MySQL URL.
 - Confirm the Jinix database server version. The current CI target is MySQL 8.4; do not assume MariaDB compatibility.
 - Do not point this runtime at production data until the restore/preflight plan is approved.
