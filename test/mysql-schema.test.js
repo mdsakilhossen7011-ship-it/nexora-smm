@@ -114,6 +114,34 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
     );
     assert.equal(uniqueIndexes.length, 1, "Deposit transaction deduplication unique index must exist");
 
+    const requiredIndexes = [
+      ["sessions", "sessions_user_idx"],
+      ["sessions", "sessions_expiry_idx"],
+      ["users", "users_referred_by_idx"],
+      ["wallet_ledger", "wallet_ledger_user_date_idx"],
+      ["orders", "orders_user_date_idx"],
+      ["orders", "orders_service_id_idx"],
+      ["money_requests", "money_requests_user_date_idx"],
+      ["support_tickets", "support_tickets_user_updated_idx"],
+      ["ticket_messages", "ticket_messages_ticket_date_idx"],
+      ["ticket_messages", "ticket_messages_created_at_idx"],
+      ["user_api_keys", "user_api_keys_user_active_idx"],
+      ["ff_reseller_webhook_events", "ff_reseller_webhook_events_order_date_idx"],
+      ["real_ads_orders", "real_ads_orders_user_date_idx"],
+      ["real_ads_orders", "real_ads_orders_status_date_idx"]
+    ];
+    const [indexRows] = await connection.execute(
+      "SELECT TABLE_NAME,INDEX_NAME FROM information_schema.statistics WHERE table_schema=DATABASE()"
+    );
+    const indexKeys = new Set(indexRows.map(row => row.TABLE_NAME + "." + row.INDEX_NAME));
+    for (const [table, index] of requiredIndexes) {
+      assert.ok(indexKeys.has(table + "." + index), "Missing required index " + table + "." + index);
+    }
+    const [referralUnique] = await connection.execute(
+      "SELECT INDEX_NAME FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='users' AND column_name='referral_code' AND non_unique=0"
+    );
+    assert.ok(referralUnique.length >= 1, "Referral code must remain unique under MySQL collation");
+
     const [messageIndexes] = await connection.execute(
       "SELECT INDEX_NAME FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'ticket_messages' AND index_name = 'ticket_messages_created_at_idx'"
     );
