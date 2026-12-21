@@ -70,10 +70,10 @@ function registerMysqlSupportRoutes(app, {
     }
     let images;
     try { images = decodeSupportImages(uploads); } catch (error) { return res.status(400).json({ error: error.message }); }
-    const connection = await pool.getConnection();
+    const connection = await pool.connect();
     const ticketId = randomUUID(), messageId = randomUUID();
     try {
-      await connection.beginTransaction();
+      await connection.begin();
       await connection.query(
         "INSERT INTO support_tickets(id,user_id,subject,status) VALUES(?,?,?,'open')",
         [ticketId, req.user.id, subject]
@@ -112,9 +112,9 @@ function registerMysqlSupportRoutes(app, {
     }
     let images;
     try { images = decodeSupportImages(uploads); } catch (error) { return res.status(400).json({ error: error.message }); }
-    const connection = await pool.getConnection();
+    const connection = await pool.connect();
     try {
-      await connection.beginTransaction();
+      await connection.begin();
       const ticket = await connection.query("SELECT id,user_id,status FROM support_tickets WHERE id=? FOR UPDATE", [req.params.id]);
       if (!ticket.rowCount) {
         await connection.rollback();
