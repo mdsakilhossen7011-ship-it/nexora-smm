@@ -13,7 +13,7 @@ function setup({ responses = [] } = {}) {
   };
   const pool = {
     async query(sql, params = []) { calls.push({ sql, params }); return responses.shift() || { rows: [], rowCount: 0 }; },
-    getConnection() { throw new Error("Unexpected transaction connection"); }
+    connect() { throw new Error("Unexpected transaction connection"); }
   };
   registerMysqlSupportRoutes(app, { pool, asyncRoute: handler => handler });
   const res = {
