@@ -80,3 +80,13 @@ These modules remain isolated: they are not registered in the production Postgre
 6. Compare imported data and run complete account, wallet, order, provider, admin, support, and attachment smoke tests before requesting cutover approval.
 
 The original safety boundary remains unchanged: do not merge, deploy, change Render environment variables, modify live databases, or switch users until all gates pass and the user explicitly approves.
+
+## Progress update — 2026-12-21 (continued)
+
+Additional isolated MySQL conversion work:
+- `server/mysql-free-fire-uid-route.js` and `test/mysql-free-fire-uid-route.test.js`: Free Fire UID verification using the configured FF Reseller client, input validation, safe supplier error handling, and rate limiting. Both related CI runs completed successfully.
+- `server/mysql-ff-catalogue-route.js` and `test/mysql-ff-catalogue-route.test.js`: admin-only import of the 32 configured Free Fire Reseller catalogue packages. Existing supplier tags are skipped, imports are transactional and audited, and every new package is disabled until an admin sets a customer selling price and enables it. Both related CI runs completed successfully.
+- `server/mysql-developer-api-route.js` and `test/mysql-developer-api-route.test.js`: MySQL port of the public `POST /api/v2` developer API actions (`services`, `balance`, `status`, `add`), API-key validation and last-used tracking, owner-scoped order lookup, USD/BDT display behavior, and delegation of order creation to the shared MySQL order handler.
+- `registerMysqlOrderCreateRoutes` now returns its reusable `createOrder` handler as well as registering `POST /api/orders`, so the developer API can share the same transactional order/supplier/refund logic instead of duplicating it.
+
+The developer API and reusable order-handler tests are committed on `mysql-migration`; their latest GitHub Actions checks were still running at the time of this update. These endpoints remain isolated and are not wired into the app entry point. No MySQL production cutover has occurred.
