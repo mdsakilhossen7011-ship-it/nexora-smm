@@ -30,14 +30,14 @@ The original `database/schema.sql` does not describe the complete runtime schema
 - `currency_conversion_batches`
 - additional USD shadow columns on wallets, commissions, ledger, services, orders, and money requests.
 
-A draft MySQL schema was expanded to include these objects. It remains a draft; it has not been executed against a MySQL server or checked against every query and column in the application.
+A MySQL draft schema was expanded to include these objects and its USD/provider columns are now defined inline. CI applies the schema twice to an empty disposable MySQL 8.4 database successfully. It remains a draft because it has not been checked against every runtime query/column or a representative copy of production data.
 
 ## Required work before a safe release
 
 1. Introduce a database adapter using `mysql2/promise` with pool and transaction APIs compatible with the app's existing call sites.
 2. Convert all PostgreSQL SQL deliberately: placeholders, casts, JSON, case-insensitive search, UUID generation, conflict handling, `RETURNING`, interval expressions, partial indexes, and row-lock syntax.
 3. Preserve the exact row/affected-row contract expected by every route; add explicit tests for inserts, updates, duplicate errors, and transaction rollback.
-4. Build a complete MySQL 8 schema from all runtime initialization and migrations, not only the older base schema.
+4. Finish column/index/constraint parity checks for the MySQL 8 schema, including versioned upgrades for existing databases.
 5. Run automated tests and endpoint smoke tests against a real MySQL 8 instance.
 6. Export the current PostgreSQL data, transform UUID/JSON/BYTEA/timestamps safely, import into MySQL, and verify row counts and financial totals.
 7. Keep Render/PostgreSQL live until login, balances, deposits, withdrawals, orders, supplier callbacks, admin, and support are verified on the new host.
