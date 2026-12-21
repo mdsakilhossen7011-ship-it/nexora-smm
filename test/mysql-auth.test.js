@@ -141,3 +141,66 @@ test("MySQL requireAuth rejects absent or invalid sessions", async () => {
   await middleware({ headers: { "x-session-token": "bad-token" } }, res, () => assert.fail("next must not run"));
   assert.equal(res.code, 401);
 });
+
+test("registration resolves referral, creates user accounts, and creates a session", async () => {
+  const user = { id: "new-user", full_name: "New Member", status: "active" };
+  const client = fakeClient([
+    { rows: [{ id: "referrer-id" }], rowCount: 1 },
+    { rows: [], rowCount: 1 },
+    { rows: [user], rowCount: 1 },
+    { rows: [{ migration_state: "prepared" }], rowCount: 1 },
+    { rows: [], rowCount: 1 },
+    { rows: [], rowCount: 1 },
+    { rows: [], rowCount: 1 }
+  ]);
+  const result = await auth.registerUser(client, {
+    fullName: "New Member", username: "new_member", email: "new@example.com",
+    passwordHash: "bcrypt-hash", referralCode: "NXREF", referralCodeNew: "NXNEW"
+  }, "session-hash", new Date("2026-12-21T00:00:00.000Z"));
+  assert.equal(result.user, user);
+  assert.equal(client.calls[0].params[0], "NXREF");
+  assert.equal(client.calls[1].params[7], "referrer-id");
+  assert.match(client.calls[3].sql, /platform_currency_settings/);
+  assert.match(client.calls[4].sql, /wallet_accounts/);
+  assert.match(client.calls[5].sql, /commission_accounts/);
+  assert.match(client.calls[6].sql, /INSERT INTO sessions/);
+});
+
+test("registration rejects an invalid referral code before inserting a user", async () => {
+  const client = fakeClient([{ rows: [], rowCount: 0 }]);
+  await assert.rejects(
+    auth.registerUser(client, { referralCode: "NOTVALID" }, "session-hash"),
+    error => error.code === "INVALID_REFERRAL_CODE"
+  );
+  assert.equal(client.calls.length, 1);
+});
+
+test("password login distinguishes invalid credentials and blocked accounts", async () => {
+  const badClient = fakeClient([{ rows: [], rowCount: 0 }]);
+  const bcrypt = { async compare() { return false; } };
+  assert.deepEqual(await auth.createPasswordSession(badClient, {
+    login: "member", password: "wrong", bcrypt, tokenHash: "hash"
+  }), { status: "invalid_credentials" });
+
+  const blockedClient = fakeClient([{ rows: [{ id: "u1", password_hash: "hash", status: "blocked" }], rowCount: 1 }]);
+  const blocked = await auth.createPasswordSession(blockedClient, {
+    login: "member", password: "pass", bcrypt: { async compare() { return true; } }, tokenHash: "hash"
+  });
+  assert.equal(blocked.status, "blocked");
+  assert.equal(blockedClient.calls.length, 1);
+});
+
+test("password login creates a seven-day session only for a valid active account", async () => {
+  const client = fakeClient([
+    { rows: [{ id: "u1", password_hash: "hash", status: "active" }], rowCount: 1 },
+    { rows: [], rowCount: 1 }
+  ]);
+  const result = await auth.createPasswordSession(client, {
+    login: "member", password: "pass",
+    bcrypt: { async compare(password, hash) { return password === "pass" && hash === "hash"; } },
+    tokenHash: "session-hash", now: new Date("2026-12-21T00:00:00.000Z")
+  });
+  assert.equal(result.status, "authenticated");
+  assert.equal(result.session.expires_at.toISOString(), "2026-12-28T00:00:00.000Z");
+  assert.match(client.calls[1].sql, /INSERT INTO sessions/);
+});
