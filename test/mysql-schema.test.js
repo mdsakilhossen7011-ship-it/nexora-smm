@@ -452,6 +452,43 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
           else process.env.SMM_PROVIDER_API_KEY = previousProviderKey;
         }
 
+        // Exercise customer developer API key creation, use, and revocation on MySQL.
+        const apiKeyResponse = await fetch(base + "/api/developer/api-key", {
+          method: "POST",
+          headers: { Cookie: registrationCookie }
+        });
+        assert.equal(apiKeyResponse.status, 200);
+        const apiKeyBody = await apiKeyResponse.json();
+        assert.match(apiKeyBody.key, /^nx_live_[A-Za-z0-9_-]{30,}$/);
+        const apiBalance = await fetch(base + "/api/v2", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: apiKeyBody.key, action: "balance" })
+        });
+        assert.equal(apiBalance.status, 200);
+        const apiBalanceBody = await apiBalance.json();
+        assert.equal(apiBalanceBody.balance, 14);
+        assert.equal(apiBalanceBody.currency, "BDT");
+        const apiServices = await fetch(base + "/api/v2", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: apiKeyBody.key, action: "services" })
+        });
+        assert.equal(apiServices.status, 200);
+        const apiServicesBody = await apiServices.json();
+        assert.ok(apiServicesBody.some(service => service.service === integrationServiceId));
+        const revokeApiKey = await fetch(base + "/api/developer/api-key", {
+          method: "DELETE",
+          headers: { Cookie: registrationCookie }
+        });
+        assert.equal(revokeApiKey.status, 200);
+        const revokedApiCall = await fetch(base + "/api/v2", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: apiKeyBody.key, action: "balance" })
+        });
+        assert.equal(revokedApiCall.status, 401, "revoked developer key must stop authenticating");
+
         // Exercise the FF Reseller HMAC webhook and idempotent refund on real MySQL.
         const ffServiceId = require("node:crypto").randomUUID();
         const ffOrderId = require("node:crypto").randomUUID();
