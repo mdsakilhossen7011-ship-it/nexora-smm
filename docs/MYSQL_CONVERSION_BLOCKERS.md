@@ -110,3 +110,13 @@ The GitHub Actions workflow `Validate NEXORA code` completed successfully for th
 ## Runtime schema gap audit
 
 A focused review of the startup DDL chain is documented in [MYSQL_RUNTIME_SCHEMA_GAPS.md](MYSQL_RUNTIME_SCHEMA_GAPS.md). It identifies missing runtime indexes, a partial unique deposit constraint that needs a MySQL-specific design, omitted referral-code backfill and seed/cleanup behavior, and non-rerunnable ALTER statements in the draft. These must be resolved before any schema is applied.
+## Status correction — 2026-12-21
+
+This document's earlier statements that the MySQL route modules are not mounted and that only adapter tests exist are historical findings and have been superseded by the current branch:
+
+- An isolated opt-in MySQL runtime now mounts the MySQL route registry; it does not replace the PostgreSQL production entry point.
+- The runtime restores maintenance mode, Free Fire artwork proxying, Android app script headers, and authentication guards for administrator/support pages. Public static serving is allowlisted so repository files are not exposed.
+- A fake-pool runtime smoke test and HTTP security tests pass in GitHub Actions. The latest confirmed security run completed 216 tests with no failures.
+- This still is not a production-ready migration: the MySQL route smoke test does not execute every endpoint against populated tables, schema column parity is incomplete, the Neon production branch returns HTTP 402 due to quota, and no NEXORA Jinix MySQL database or verified data export/import exists.
+
+Use the newer docs/MYSQL_CONVERSION_AUDIT.md and docs/MYSQL_RUNTIME_SCHEMA_GAPS.md for the current release gates.
