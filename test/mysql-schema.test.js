@@ -159,6 +159,55 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         const body = await response.json();
         assert.ok(body && typeof body === "object", endpoint + " should return JSON");
       }
+      // Exercise registration, session persistence, login, and logout against MySQL.
+      const email = "mysql-runtime-" + Date.now() + "@example.invalid";
+      const username = "mysqlrt_" + Date.now().toString(36);
+      try {
+        const registration = await fetch(base + "/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fullName: "MySQL Runtime Test",
+            username,
+            email,
+            password: "Runtime-Test-Password-123"
+          })
+        });
+        assert.equal(registration.status, 201, "registration should create a MySQL user");
+        const registered = await registration.json();
+        assert.equal(registered.user.email, email);
+        const registrationCookie = (registration.headers.get("set-cookie") || "").split(";")[0];
+        assert.match(registrationCookie, /^nexora_session=/);
+
+        const profile = await fetch(base + "/api/me", {
+          headers: { Cookie: registrationCookie }
+        });
+        assert.equal(profile.status, 200, "new MySQL session should read the account");
+        const profileBody = await profile.json();
+        assert.equal(profileBody.user.email, email);
+        assert.equal(String(profileBody.user.balance_minor), "0");
+
+        const login = await fetch(base + "/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ login: email, password: "Runtime-Test-Password-123" })
+        });
+        assert.equal(login.status, 200, "password login should authenticate the MySQL user");
+        const loginCookie = (login.headers.get("set-cookie") || "").split(";")[0];
+        assert.match(loginCookie, /^nexora_session=/);
+
+        const logout = await fetch(base + "/api/auth/logout", {
+          method: "POST",
+          headers: { Cookie: loginCookie }
+        });
+        assert.equal(logout.status, 200, "logout should delete the MySQL session");
+        const expired = await fetch(base + "/api/me", {
+          headers: { Cookie: loginCookie }
+        });
+        assert.equal(expired.status, 401, "logged-out MySQL session must no longer authenticate");
+      } finally {
+        await runtimePool.query("DELETE FROM users WHERE email=?", [email]);
+      }
     } finally {
       await new Promise(resolve => server.close(resolve));
       await runtimePool.end();
