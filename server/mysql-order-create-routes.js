@@ -122,6 +122,10 @@ function registerMysqlOrderCreateRoutes(app, dependencies = {}) {
         const isSmmCoder = !isFF && providerId.startsWith("smmcoder:");
         const isFFReseller = isFF && providerId.startsWith("ffreseller:");
 
+        if (isFF && !isFFReseller) {
+          return { response: [503, { error: "This Free Fire service has no verified FF Reseller supplier route. No balance was deducted." }] };
+        }
+
         if (!isFF && parsed.data.target.trim().length < 2) return { response: [400, { error: "Enter a valid target for this service." }] };
         if (!isFF && !isSmmCoder) return { response: [503, { error: "This service has no verified supplier route. No balance was deducted." }] };
         if (isSmmCoder && !process.env.SMM_PROVIDER_API_KEY) return { response: [503, { error: "SMMCoder API key is not configured. No balance was deducted." }] };
