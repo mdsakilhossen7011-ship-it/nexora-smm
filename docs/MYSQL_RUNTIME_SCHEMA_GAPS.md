@@ -32,15 +32,15 @@ This is a static comparison of the PostgreSQL startup DDL in `server/index.js` w
 ## Application conversion status
 
 - `server/index.js` still imports `Pool` from `pg` and runs PostgreSQL SQL.
-- `server/mysql-adapter.js` is isolated and tested; it is not wired into the live application.
-- The converted MySQL route modules are isolated modules; route-by-route integration and full end-to-end coverage remain outstanding.
+- `server/mysql-adapter.js` is wired to the opt-in `server/mysql-runtime.js`; the existing PostgreSQL `server/index.js` and `npm start` remain unchanged.
+- The MySQL route registry mounts 25 route modules. A route coverage test checks all literal PostgreSQL `/api/` endpoints; selected read/write flows are exercised against disposable MySQL, but not every route has populated-data coverage.
 - No Jinix MySQL database has been created or tested for NEXORA. The existing Jinix PostgreSQL database belongs to Amanzo and must not be reused.
 - No verified Neon export is available yet; the earlier Neon export attempt was blocked by quota.
 
 ## Safe order of work
 
-1. Finish a versioned MySQL schema migration mechanism and complete schema parity audit.
-2. Convert and wire the remaining PostgreSQL API queries/routes, preserving transaction locks, idempotency, balances, refunds, sessions, and supplier behavior.
+1. Review remaining indexes, foreign keys, constraints, collations, defaults, and seeds; preflight data-dependent uniqueness risks before approving the initial-schema migration for an existing target.
+2. Complete remaining behavior-level parity and stress tests, especially concurrent order/payment requests, developer API, referral payouts, all admin writes, and supplier sync/reconciliation.
 3. Obtain and verify a fresh PostgreSQL export; inspect duplicate/constraint risks before importing.
 4. Create a separate NEXORA Jinix MySQL database and restore only into that isolated database.
 5. Run auth, wallet, order, deposit/withdrawal, support, admin, supplier, webhook, and attachment regression tests against the restored copy.
@@ -57,9 +57,9 @@ The following items above are now verified in disposable MySQL 8.4 CI and should
 - The versioned migration runner now bootstraps a genuinely empty disposable MySQL database by applying the initial schema migration and then the startup backfill; repeat execution is verified as a no-op.
 - The route coverage test confirms every literal PostgreSQL `/api/` route in `server/index.js` has a matching registered MySQL route (plus generated announcement/notification routes).
 - A real-MySQL integration test now exercises health/public reads, registration, login, session persistence/logout, wallet row locking and ledger writes, deposit approval/duplicate protection, withdrawal reserve/rejection refund, SMMCoder order acceptance/idempotent replay/rejection refund, FF Reseller webhook HMAC/refund/replay protection, selected admin reads and settings writes, protected admin pages, and support attachment `LONGBLOB` byte-for-byte round-trip.
-- The real-MySQL CI run for commit `41cb0eb` completed successfully with 217 tests passed, zero failed, zero skipped. Earlier real-MySQL admin-read and wallet integration runs also passed.
+- The latest real-MySQL CI run `50736920377` completed successfully with 220 tests passed, zero failed, zero skipped.
 
-Still not verified: all mutating financial/admin routes, order lifecycle and supplier network behavior, Google OAuth, developer API end-to-end, referral payouts, webhook replay/refunds, full column-level parity, and restore from a real Neon export.
+Still not verified: every mutating financial/admin route, concurrent multi-request stress, live supplier network behavior and FF success/completion reconciliation, Google OAuth, developer API end-to-end, referral payouts, full index/constraint/FK/collation parity, and restore from a real Neon export.
 ## Expanded MySQL integration coverage — 2026-12-21
 
 GitHub Actions run `50736920377` completed successfully: 220 tests passed, 0 failed, 0 skipped. Its disposable MySQL 8.4 integration scenario now exercises:
@@ -71,4 +71,4 @@ GitHub Actions run `50736920377` completed successfully: 220 tests passed, 0 fai
 - Support attachment binary bytes round-trip through `LONGBLOB` unchanged.
 - PostgreSQL-to-MySQL table/column coverage, type-family and nullability parity, and required defaults are checked in CI.
 
-Remaining gaps are concurrent multi-request stress tests on a restored real dataset, FF Reseller success/completion and admin reconciliation edge cases, Google OAuth, supplier sync edge cases, and every remaining mutating admin endpoint.
+Remaining gaps are concurrent multi-request stress tests on a restored real dataset, FF Reseller success/completion and admin reconciliation edge cases, Google OAuth, live supplier sync edge cases, developer API end-to-end, referral payouts, and every remaining mutating admin endpoint.
