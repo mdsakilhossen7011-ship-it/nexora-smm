@@ -107,6 +107,7 @@ test("MySQL runtime refuses to start background jobs before versioned migrations
   const calls = [];
   let ended = false;
   const pool = {
+    connect: async () => ({ query: async () => ({ rows: [], rowCount: 0 }), release() {}, begin: async () => {}, commit: async () => {}, rollback: async () => {} }),
     query: async sql => {
       calls.push(sql);
       return { rows: [], rowCount: 0 };
@@ -170,6 +171,7 @@ test("MySQL runtime refuses background jobs until versioned migrations are appli
 test("MySQL runtime starts recurring cleanup only after startup backfill is recorded", async () => {
   const statements = [];
   const pool = {
+    connect: async () => ({ query: async () => ({ rows: [], rowCount: 0 }), release() {}, begin: async () => {}, commit: async () => {}, rollback: async () => {} }),
     query: async sql => {
       statements.push(sql);
       if (/SELECT version FROM schema_migrations/i.test(sql)) {
