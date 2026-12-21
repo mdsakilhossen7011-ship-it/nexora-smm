@@ -45,7 +45,7 @@ test("MySQL 8 supplier sync/refund operations preserve balances and idempotency"
     await connection.query("CREATE TEMPORARY TABLE wallet_ledger (id CHAR(36) PRIMARY KEY,user_id CHAR(36) NOT NULL,amount_minor BIGINT NOT NULL,entry_type VARCHAR(24) NOT NULL,reference_id CHAR(36),note TEXT,created_by CHAR(36),amount_usd_minor BIGINT NULL,currency CHAR(3) NOT NULL,usd_to_bdt_rate_applied DECIMAL(12,4)) ENGINE=InnoDB");
     await connection.query("CREATE TEMPORARY TABLE orders (id CHAR(36) PRIMARY KEY,user_id CHAR(36),service_id CHAR(36),status VARCHAR(16),charge_minor BIGINT,charge_usd_minor BIGINT NULL,usd_to_bdt_rate_applied DECIMAL(12,4),quantity INT,provider_order_id VARCHAR(120),provider_remains INT NULL,updated_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3)) ENGINE=InnoDB");
     await connection.query("CREATE TEMPORARY TABLE services (id CHAR(36) PRIMARY KEY,provider_service_id VARCHAR(120)) ENGINE=InnoDB");
-    await connection.query("CREATE TEMPORARY TABLE ff_reseller_webhook_events (order_id CHAR(36),provider_order_id VARCHAR(120),status VARCHAR(24),payload JSON,created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3)) ENGINE=InnoDB");
+    await connection.query("CREATE TEMPORARY TABLE ff_reseller_webhook_events (id CHAR(36) PRIMARY KEY,order_id CHAR(36),provider_order_id VARCHAR(120),status VARCHAR(24),payload JSON,created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3)) ENGINE=InnoDB");
 
     await connection.query("INSERT INTO platform_currency_settings(id,migration_state,usd_to_bdt_rate) VALUES(TRUE,'prepared',128)");
     await connection.query("INSERT INTO wallet_accounts(user_id,balance_minor,total_spent_minor) VALUES('user-ff',500,1000),('user-smm',0,1000)");
