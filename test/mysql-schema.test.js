@@ -78,6 +78,22 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       assert.ok(actual.has(table), "Missing expected table: " + table);
     }
 
+    const [engineRows] = await connection.execute(
+      "SELECT TABLE_NAME,ENGINE FROM information_schema.tables WHERE table_schema=DATABASE() AND TABLE_TYPE='BASE TABLE'"
+    );
+    const engines = new Map(engineRows.map(row => [row.TABLE_NAME, row.ENGINE]));
+    for (const table of expectedTables) {
+      assert.equal(engines.get(table), "InnoDB", table + " must use transactional InnoDB storage");
+    }
+    const [foreignKeyRows] = await connection.execute(
+      "SELECT COUNT(*) AS total FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='FOREIGN KEY'"
+    );
+    assert.ok(Number(foreignKeyRows[0].total) >= 20, "Expected relational foreign-key constraints to be present");
+    const [checkRows] = await connection.execute(
+      "SELECT COUNT(*) AS total FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='CHECK'"
+    );
+    assert.ok(Number(checkRows[0].total) >= 15, "Expected MySQL CHECK constraints to be enforced");
+
     const [defaultRows] = await connection.execute(
       "SELECT TABLE_NAME,COLUMN_NAME,COLUMN_DEFAULT,EXTRA FROM information_schema.columns WHERE table_schema=DATABASE() AND ((table_name='site_settings' AND column_name='message') OR (table_name='audit_logs' AND column_name='details') OR (table_name='ff_reseller_webhook_events' AND column_name='payload'))"
     );
