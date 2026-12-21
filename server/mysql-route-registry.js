@@ -35,6 +35,7 @@ const routeModules = [
   ["./mysql-admin-order-action-routes", "registerMysqlAdminOrderActionRoutes"],
   ["./mysql-admin-money-request-read-route", "registerMysqlAdminMoneyRequestReadRoute"],
   ["./mysql-admin-ff-reconciliation-route", "registerMysqlAdminFfReconciliationRoute"],
+  ["./mysql-admin-currency-preview-route", "registerMysqlAdminCurrencyPreviewRoute"],
   ["./mysql-smmcoder-admin-routes", "registerMysqlSmmCoderAdminRoutes"],
   ["./mysql-ff-catalogue-route", "registerMysqlFFCatalogueRoute"],
   ["./mysql-free-fire-uid-route", "registerMysqlFreeFireUidRoute"]
