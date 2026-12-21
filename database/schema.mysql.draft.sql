@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS users (
   CONSTRAINT users_status_chk CHECK (status IN ('active','blocked'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Token hashes are fixed-format SHA-256 hex digests; VARCHAR(255) keeps full unique indexing.
 CREATE TABLE IF NOT EXISTS sessions (
   id CHAR(36) PRIMARY KEY,
   user_id CHAR(36) NOT NULL,
@@ -272,6 +273,7 @@ CREATE TABLE IF NOT EXISTS money_request_settings (
 INSERT INTO money_request_settings(id) VALUES(TRUE)
 ON DUPLICATE KEY UPDATE id = VALUES(id);
 
+-- API key hashes are fixed-format SHA-256 hex digests; VARCHAR(255) keeps full unique indexing.
 CREATE TABLE IF NOT EXISTS user_api_keys (
   id CHAR(36) PRIMARY KEY,
   user_id CHAR(36) NOT NULL,
