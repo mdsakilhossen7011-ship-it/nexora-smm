@@ -270,9 +270,9 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       const googleSignIn = await fetch(base + "/api/auth/google", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ credential: "disposable-google-id-token" })
+        body: JSON.stringify({ credential: "x".repeat(150) })
       });
-      assert.equal(googleSignIn.status, 200, "Google identity verification should create a MySQL account");
+      assert.equal(googleSignIn.status, 201, "Google identity verification should create a MySQL account");
       const googleBody = await googleSignIn.json();
       assert.match(googleBody.user.email, /^google-runtime-/);
       const googleCookie = (googleSignIn.headers.get("set-cookie") || "").split(";")[0];
