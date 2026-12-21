@@ -29,6 +29,45 @@ test("keeps large numeric values as strings at the driver configuration boundary
   assert.equal(options.connectionLimit, 3);
 });
 
+test("sets new MySQL connections to UTC and rejects invalid session offsets", () => {
+  const calls = [];
+  const connection = {
+    query(sql, callback) {
+      calls.push(sql);
+      if (typeof callback === "function") callback(null);
+    }
+  };
+  const driverPool = {
+    on(event, handler) {
+      if (event === "connection") handler(connection);
+    },
+    query: async () => [[], []],
+    execute: async () => [[], []],
+    getConnection: async () => connection,
+    end: async () => {}
+  };
+  let poolCreations = 0;
+  const fakeMysql = {
+    createPool() {
+      poolCreations += 1;
+      return driverPool;
+    }
+  };
+  createMysqlAdapter(fakeMysql, {
+    uri: "mysql://testuser:testpass@db.example/nexora",
+    sessionTimeZone: "+00:00"
+  });
+  assert.deepEqual(calls, ["SET time_zone = '+00:00'"]);
+  assert.throws(
+    () => createMysqlAdapter(fakeMysql, {
+      uri: "mysql://testuser:testpass@db.example/nexora",
+      sessionTimeZone: "UTC"
+    }),
+    /fixed UTC offset/
+  );
+  assert.equal(poolCreations, 1, "invalid offsets must be rejected before allocating another pool");
+});
+
 test("rejects unexpected driver result shapes rather than silently fabricating rows", () => {
   assert.throws(() => normalizeMysqlResult({ rows: [] }), /mysql2 result/);
 });
