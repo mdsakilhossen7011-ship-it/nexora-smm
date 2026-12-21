@@ -61,3 +61,19 @@ This is a source-level inventory, not a claim that runtime migration is complete
 
 - New FF Reseller provider module: `server/ff-reseller-provider.js`, with tests for bearer-authenticated requests, supplier rejection handling, UID validation, nested status parsing, and order-bound webhook tokens.
 - The registry now builds a resolved dependency context and has tests for default helpers and binding UID checks to an injected supplier client. Latest dependency-wiring commits are `ea766db`, `55082b9`, `78ef1fd`, `6eb5131`, `3f55071`, and `cedd6e6`; check their GitHub Actions runs before treating the newest changes as verified.
+## Latest verified branch work — 2026-12-21
+
+- Added the opt-in server/mysql-runtime.js entry point and npm run start:mysql; the existing server/index.js and npm start remain PostgreSQL-backed and unchanged.
+- The MySQL runtime registers 25 isolated MySQL route modules, including the admin currency preview endpoint. A runtime smoke test constructs the full Express app with a fake pool and verifies route registration.
+- Restored the original Free Fire artwork proxy endpoints, Android WebView script headers, maintenance-mode gate, and protected administrator/support pages.
+- Replaced unrestricted root-directory static serving with an explicit public asset allowlist. Automated HTTP tests verify /admin.html redirects signed-out visitors, /support-admin.html returns 401, and server source files and package.json are not served.
+- GitHub Actions run https://github.com/mdsakilhossen7011-ship-it/nexora-smm/actions/runs/50734676174 completed successfully: 216 tests passed, 0 failed, 0 skipped. This includes MySQL 8.4 schema integration and app-construction/security smoke tests; it does not yet exercise every endpoint against a populated MySQL database.
+- A read-only attempt to inspect the NEXORA Neon production branch again returned HTTP 402 (quota exceeded). No data export or import has been verified. No Jinix MySQL database is provisioned for NEXORA.
+
+## Remaining release blockers
+
+1. Convert and verify the remaining PostgreSQL runtime behavior and SQL. The PostgreSQL entry point is still the production path; the new MySQL runtime is opt-in only.
+2. Complete column-level schema parity and upgrade-safe versioned migrations; the draft schema is not approved for production.
+3. Obtain a readable Neon export without incurring unapproved cost, then restore into a separate Jinix MySQL database and compare users, wallet/commission totals, orders, money requests, sessions, and support attachment bytes.
+4. Run populated-database end-to-end tests for registration/login/Google OAuth, wallet and concurrent orders, deposits/withdrawals/refunds, admin actions, developer API, supplier sync/webhooks, and support attachments.
+5. Keep Render/Neon production unchanged until all checks pass and the owner explicitly approves cutover.
