@@ -308,6 +308,15 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         assert.equal(profileBody.user.email, email);
         assert.equal(String(profileBody.user.balance_minor), "0");
 
+        const referralProfile = await fetch(base + "/api/referrals/me", {
+          headers: { Cookie: registrationCookie }
+        });
+        assert.equal(referralProfile.status, 200);
+        const referralProfileBody = await referralProfile.json();
+        assert.ok(referralProfileBody.referral_code, "registered MySQL user should receive a referral code");
+        assert.equal(Number(referralProfileBody.referred_count), 0);
+
+
         // Exercise the real MySQL wallet lock, balance update, and ledger write.
         const walletReference = require("node:crypto").randomUUID();
         const { lockBalanceAccount, applyBalanceDelta, insertWalletLedgerEntry } = require("../server/mysql-wallet");
@@ -606,6 +615,18 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
 
         // Promote only this disposable test account and exercise admin reads.
         await runtimePool.query("UPDATE users SET role='admin' WHERE id=?", [registered.user.id]);
+
+        const referralSettingsUpdate = await fetch(base + "/api/admin/growth/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", Cookie: registrationCookie },
+          body: JSON.stringify({ commissionPercent: 7, enabled: true })
+        });
+        assert.equal(referralSettingsUpdate.status, 200);
+        const referralSettings = await runtimePool.query(
+          "SELECT commission_percent,enabled FROM referral_settings WHERE id=TRUE"
+        );
+        assert.equal(Number(referralSettings.rows[0].commission_percent), 7);
+        assert.equal(Boolean(referralSettings.rows[0].enabled), true);
 
         // Exercise the administrator's pending-order cancellation/refund path.
         const adminCancelOrderId = require("node:crypto").randomUUID();
