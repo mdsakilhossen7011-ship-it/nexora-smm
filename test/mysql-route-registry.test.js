@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { registerMysqlRoutes, MYSQL_ROUTE_MODULES } = require("../server/mysql-route-registry");
+const { registerMysqlRoutes, assertMysqlRouteDependencies, MYSQL_ROUTE_MODULES } = require("../server/mysql-route-registry");
 const { createRequireAdmin } = require("../server/mysql-auth");
 
 test("MySQL route registry exposes the complete isolated route-module set", () => {
@@ -40,4 +40,22 @@ test("MySQL registry admin middleware can be derived from authenticated MySQL se
   const requireAdmin = createRequireAdmin(requireAuth);
   assert.equal(typeof requireAdmin, "function");
   assert.equal(calls.length, 0);
+});
+
+
+test("MySQL route registry rejects missing FF supplier helpers before mounting routes", () => {
+  assert.throws(
+    () => assertMysqlRouteDependencies({}),
+    /ffResellerRequest, checkFFResellerUid, ffProviderStatus, createFFWebhookToken/
+  );
+});
+
+test("MySQL route registry accepts the complete explicit FF helper set", () => {
+  const helper = async () => ({});
+  assert.doesNotThrow(() => assertMysqlRouteDependencies({
+    ffResellerRequest: helper,
+    checkFFResellerUid: helper,
+    ffProviderStatus: helper,
+    createFFWebhookToken: helper
+  }));
 });
