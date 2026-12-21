@@ -228,10 +228,11 @@ function createMysqlRuntime({ env = process.env, logger = console } = {}) {
   if (!uri) throw new Error("MYSQL_DATABASE_URL is required; PostgreSQL DATABASE_URL is not used by this runtime.");
   const pool = createMysqlAdapter(mysql, { uri, connectionLimit: env.MYSQL_CONNECTION_LIMIT || 5 });
   const app = createMysqlApp({ pool, env, logger });
-  const runCleanup = () => cleanupExpiredSupportMessages(pool)
-    .catch(error => logger.error("Scheduled support message cleanup failed:", error));
+  const runCleanup = () => cleanupExpiredSupportMessages(pool);
   runCleanup().catch(error => logger.error("Initial support message cleanup failed:", error));
-  const cleanupTimer = setInterval(runCleanup, 30 * 1000);
+  const cleanupTimer = setInterval(() => {
+    runCleanup().catch(error => logger.error("Scheduled support message cleanup failed:", error));
+  }, 30 * 1000);
   cleanupTimer.unref?.();
   return {
     app,
