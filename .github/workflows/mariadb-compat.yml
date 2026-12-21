@@ -1,0 +1,39 @@
+name: MariaDB 10.11 compatibility
+
+on:
+  push:
+    branches: [mysql-migration]
+  pull_request:
+    branches: [main]
+
+jobs:
+  mariadb:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: ci-password
+          MARIADB_DATABASE: nexora_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      MYSQL_DATABASE_URL: mysql://root:ci-password@127.0.0.1:3306/nexora_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install
+      - name: Syntax checks
+        run: npm run check
+      - name: Unit and route tests
+        run: npm test
+      - name: Apply schema migrations on MariaDB 10.11
+        run: npm run db:mysql:migrate
