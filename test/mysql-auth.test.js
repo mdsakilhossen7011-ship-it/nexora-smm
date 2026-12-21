@@ -160,6 +160,7 @@ test("registration resolves referral, creates user accounts, and creates a sessi
   assert.equal(result.user, user);
   assert.equal(client.calls[0].params[0], "NXREF");
   assert.equal(client.calls[1].params[7], "referrer-id");
+  assert.equal(client.calls[1].params[6], "NXNEW");
   assert.match(client.calls[3].sql, /platform_currency_settings/);
   assert.match(client.calls[4].sql, /wallet_accounts/);
   assert.match(client.calls[5].sql, /commission_accounts/);
