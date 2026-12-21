@@ -50,7 +50,7 @@ test("registers MySQL order list, refill and cancellation endpoints", () => {
 });
 
 test("order listing refreshes supplier states then returns MySQL rows", async () => {
-  const orderRows = [{ id: "o1", status: "processing" }];
+  const orderRows = [{ id: "o1", status: "processing", provider_refill: 1, provider_cancel: 0 }];
   const { routes, calls, syncCalls } = setup([
     { rows: [{ id: "o1" }, { id: "o2" }], rowCount: 2 },
     { rows: [{ provider_service_id: "smmcoder:123" }], rowCount: 1 },
@@ -60,7 +60,7 @@ test("order listing refreshes supplier states then returns MySQL rows", async ()
   const res = response();
   await routes.get("GET /api/orders").at(-1)({ user: { id: "user-1" } }, res, error => { throw error; });
   assert.deepEqual(syncCalls, [["smmcoder", "o1", "user-1"], ["ffreseller", "o2", "user-1"]]);
-  assert.deepEqual(res.body, { orders: orderRows });
+  assert.deepEqual(res.body, { orders: [{ ...orderRows[0], provider_refill: true, provider_cancel: false }] });
   assert.deepEqual(calls[0].params, ["user-1"]);
   assert.match(calls[0].sql, /WHERE o\.user_id=\?/);
   assert.deepEqual(calls[3].params, ["user-1"]);
