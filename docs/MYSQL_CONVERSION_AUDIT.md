@@ -77,3 +77,9 @@ This is a source-level inventory, not a claim that runtime migration is complete
 3. Obtain a readable Neon export without incurring unapproved cost, then restore into a separate Jinix MySQL database and compare users, wallet/commission totals, orders, money requests, sessions, and support attachment bytes.
 4. Run populated-database end-to-end tests for registration/login/Google OAuth, wallet and concurrent orders, deposits/withdrawals/refunds, admin actions, developer API, supplier sync/webhooks, and support attachments.
 5. Keep Render/Neon production unchanged until all checks pass and the owner explicitly approves cutover.
+## Updated integration verification — 2026-12-21
+
+- Latest CI run `50735523906` for commit `41cb0eb` passed: 217 tests, 0 failures, 0 skipped. It runs against disposable MySQL 8.4.
+- Real-MySQL coverage now includes schema apply + repeatable startup migration + versioned migration runner idempotency; public endpoints; user registration/login/session/logout; wallet row lock, balance update and ledger insertion; support attachment byte round-trip; selected admin read endpoints; protected admin pages.
+- `test/mysql-route-coverage.test.js` checks all literal PostgreSQL `/api/` route declarations against the MySQL route modules and runtime, including generated announcement/notification paths.
+- This is still partial endpoint coverage. It does not certify every write path, supplier API/webhook, Google OAuth, order/refund lifecycle, or the restored production dataset.
