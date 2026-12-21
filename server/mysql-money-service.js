@@ -35,6 +35,38 @@ async function inTransaction(pool, work) {
   }
 }
 
+// Store a validated deposit request without crediting the wallet. The wallet is
+// credited only by an approved admin review.
+async function submitDeposit(pool, {
+  userId, method, amountMinor, trxId, accountNumber,
+  cryptoAmount = null, conversionRate = null,
+  minimumDepositMinor, maximumDepositMinor = "5000000"
+}) {
+  const amount = toBigInt(amountMinor, "deposit");
+  if (amount <= 0n
+      || amount < toBigInt(minimumDepositMinor, "minimum deposit")
+      || amount > toBigInt(maximumDepositMinor, "maximum deposit")) {
+    const error = new Error("Deposit amount is outside the configured limits.");
+    error.code = "DEPOSIT_OUTSIDE_LIMITS";
+    throw error;
+  }
+  return inTransaction(pool, async client => {
+    const currency = await readCurrencyStateForUpdate(client);
+    const dualWrite = currency.migration_state === "dual_write";
+    const rate = dualWrite ? Number(currency.usd_to_bdt_rate) : null;
+    if (dualWrite && (!Number.isFinite(rate) || rate <= 0)) {
+      throw new Error("Invalid platform USD conversion rate; deposit blocked.");
+    }
+    const usdAmount = dualWrite ? bdtMinorToUsdMinor(amount, rate) : null;
+    return insertMoneyRequest(client, {
+      userId, requestType: "deposit", method, amountMinor: amount.toString(),
+      trxId, accountNumber, cryptoAmount, conversionRate,
+      amountCurrency: "BDT", creditedUsdMinor: usdAmount?.toString() ?? null,
+      usdToBdtRateApplied: rate
+    });
+  });
+}
+
 // Reserve commission funds when a withdrawal is submitted. The wallet/deposit
 // balance is intentionally not withdrawable, matching the existing API rule.
 async function submitWithdrawal(pool, {
@@ -149,4 +181,4 @@ async function reviewMoneyRequest(pool, {
   });
 }
 
-module.exports = { submitWithdrawal, reviewMoneyRequest };
+module.exports = { submitDeposit, submitWithdrawal, reviewMoneyRequest };
