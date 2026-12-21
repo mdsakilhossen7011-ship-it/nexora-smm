@@ -36,34 +36,21 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
     await source.connect();
     const schemaSql = await fs.readFile(path.join(__dirname, "../database/schema.sql"), "utf8");
     await source.query(schemaSql);
-    await source.query("INSERT INTO currency_settings(id,usd_to_bdt_rate) VALUES(TRUE,128) ON CONFLICT(id) DO NOTHING");
-    await source.query("INSERT INTO referral_settings(id,commission_percent,enabled) VALUES(TRUE,5,FALSE) ON CONFLICT(id) DO NOTHING");
-    await source.query("INSERT INTO crypto_payment_settings(id) VALUES(TRUE) ON CONFLICT(id) DO NOTHING");
-    // Replay additive DDL from the production PostgreSQL entry point.
-    const postgresRuntimeSource = await fs.readFile(path.join(__dirname, "../server/index.js"), "utf8");
-    const startupDdl = [];
-    const queryLiteral = /pool\.query\("((?:\\.|[^"\\])*)"\)/g;
-    let ddlMatch;
-    while ((ddlMatch = queryLiteral.exec(postgresRuntimeSource))) {
-      const statement = JSON.parse('"' + ddlMatch[1] + '"');
-      if (/^(?:CREATE\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|ALTER\s+TABLE)\b/i.test(statement.trim())) {
-        startupDdl.push(statement);
-      }
-    }
-    for (const statement of startupDdl) await source.query(statement);
-    assert.ok(startupDdl.length >= 20, "fixture should replay PostgreSQL runtime startup DDL");
-
     const migrationDirectory = path.join(__dirname, "../database/migrations");
     const migrationFiles = (await fs.readdir(migrationDirectory)).filter(name => name.endsWith(".sql")).sort();
     for (const migrationFile of migrationFiles) {
       const migrationSql = await fs.readFile(path.join(migrationDirectory, migrationFile), "utf8");
       await source.query(migrationSql);
     }
-    const preparationSql = await fs.readFile(
-      path.join(__dirname, "../database/migrations/20261206_usd_wallet_preparation.sql"),
-      "utf8"
-    );
-    await source.query(preparationSql);
+    // Reproduce the PostgreSQL runtime's startup DDL and seed sequence.
+    const serverSource = await fs.readFile(path.join(__dirname, "../server/index.js"), "utf8");
+    const startupStart = serverSource.indexOf("const port=Number(process.env.PORT||4000);");
+    const startupEnd = serverSource.indexOf("const server=app.listen", startupStart);
+    assert.ok(startupStart >= 0 && startupEnd > startupStart, "PostgreSQL startup DDL block must be detectable");
+    const startupBlock = serverSource.slice(startupStart, startupEnd);
+    const startupStatements = [...startupBlock.matchAll(/pool\.query\("([^"]+)"\)/g)].map(match => match[1]);
+    assert.ok(startupStatements.length >= 25, "fixture should apply the PostgreSQL startup DDL and seed statements");
+    for (const statement of startupStatements) await source.query(statement);
 
     const userId = crypto.randomUUID();
     const ticketId = crypto.randomUUID();
@@ -93,16 +80,6 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
       "INSERT INTO audit_logs (id,actor_id,action,entity_type,entity_id,details) VALUES ($1,$2,'import_test','support_ticket',$3,$4::jsonb)",
       [auditId, userId, ticketId, JSON.stringify({ source: "postgres", binary: true, count: 8 })]
     );
-
-    // Reproduce the PostgreSQL runtime's startup DDL and seed sequence.
-    const serverSource = await fs.readFile(path.join(__dirname, "../server/index.js"), "utf8");
-    const startupStart = serverSource.indexOf("const port=Number(process.env.PORT||4000);");
-    const startupEnd = serverSource.indexOf("const server=app.listen", startupStart);
-    assert.ok(startupStart >= 0 && startupEnd > startupStart, "PostgreSQL startup DDL block must be detectable");
-    const startupBlock = serverSource.slice(startupStart, startupEnd);
-    const startupStatements = [...startupBlock.matchAll(/pool\.query\("([^"]+)"\)/g)].map(match => match[1]);
-    assert.ok(startupStatements.length >= 25, "fixture should apply the PostgreSQL startup DDL and seed statements");
-    for (const statement of startupStatements) await source.query(statement);
 
     const sourceTableResult = await source.query(
       "SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY table_name"
