@@ -9,8 +9,8 @@ function setup(overrides = {}) {
   const routes = new Map();
   const calls = [];
   const app = {
-    get(path, handler) { routes.set("GET " + path, handler); },
-    post(path, handler) { routes.set("POST " + path, handler); }
+    get(path, ...handlers) { routes.set("GET " + path, handlers); },
+    post(path, ...handlers) { routes.set("POST " + path, handlers); }
   };
   const client = {
     async begin() { calls.push("begin"); },
@@ -66,13 +66,13 @@ test("registers the complete MySQL authentication endpoint set", () => {
     "POST /api/auth/login",
     "POST /api/auth/google",
     "POST /api/auth/logout"
-  ]) assert.equal(typeof routes.get(key), "function", key);
+  ]) assert.equal(typeof routes.get(key)?.at(-1), "function", key);
   assert.equal(typeof result.requireAuth, "function");
 });
 
 test("registration validates input and creates a cookie session on success", async () => {
   const { routes, calls } = setup();
-  const handler = routes.get("POST /api/auth/register");
+  const handler = routes.get("POST /api/auth/register").at(-1);
   const bad = response();
   await handler({ body: {} }, bad, error => { throw error; });
   assert.equal(bad.statusCode, 400);
@@ -97,7 +97,7 @@ test("registration validates input and creates a cookie session on success", asy
 test("login and logout preserve the cookie/session API contract", async () => {
   const { routes, calls } = setup();
   const loginRes = response();
-  await routes.get("POST /api/auth/login")({
+  await routes.get("POST /api/auth/login").at(-1)({
     body: { login: "member", password: "correct-password" }
   }, loginRes, error => { throw error; });
   assert.deepEqual(loginRes.body, { ok: true });
@@ -105,7 +105,7 @@ test("login and logout preserve the cookie/session API contract", async () => {
   assert.ok(calls.some(call => call && call.loginInput?.login === "member"));
 
   const logoutRes = response();
-  await routes.get("POST /api/auth/logout")({ headers: { cookie: "nexora_session=old" } }, logoutRes, error => { throw error; });
+  await routes.get("POST /api/auth/logout").at(-1)({ headers: { cookie: "nexora_session=old" } }, logoutRes, error => { throw error; });
   assert.deepEqual(logoutRes.body, { ok: true });
   assert.equal(logoutRes.clearedCookie, "nexora_session");
   assert.equal(logoutRes.headers["Cache-Control"], "no-store");
@@ -114,7 +114,7 @@ test("login and logout preserve the cookie/session API contract", async () => {
 test("Google sign-in verifies identity before creating a MySQL session", async () => {
   const { routes, calls } = setup();
   const res = response();
-  await routes.get("POST /api/auth/google")({
+  await routes.get("POST /api/auth/google").at(-1)({
     body: { credential: "g".repeat(120) }
   }, res, error => { throw error; });
   assert.equal(res.statusCode, 200);
@@ -123,4 +123,17 @@ test("Google sign-in verifies identity before creating a MySQL session", async (
   assert.deepEqual(res.cookieValue, { name: "nexora_session", value: "raw-token" });
   assert.ok(calls.includes("connect"));
   assert.ok(calls.includes("commit"));
+});
+
+test("registers protected profile endpoints and rejects invalid profile updates", async () => {
+  const { routes, calls } = setup();
+  const getHandlers = routes.get("GET /api/me");
+  const patchHandlers = routes.get("PATCH /api/me");
+  assert.equal(getHandlers.length, 2);
+  assert.equal(patchHandlers.length, 2);
+  assert.equal(typeof getHandlers[0], "function");
+  const res = response();
+  await patchHandlers.at(-1)({ user: { id: "u1" }, body: { fullName: "x" } }, res, error => { throw error; });
+  assert.equal(res.statusCode, 400);
+  assert.equal(calls.length, 0);
 });
