@@ -6,8 +6,8 @@ This is a source-level inventory, not a claim that runtime migration is complete
 
 ## Current verified baseline
 
-- GitHub Actions run `50730514919` for commit `b88d3310323908f825c6ef7fe874de2022433244` completed successfully on 2026-12-21. It includes the MySQL 8.4 CI service, syntax checks, and automated tests.
-- The schema test now asserts all 25 tables in the current MySQL draft.
+- GitHub Actions run `50731194875` for commit `86d34897cdb0477a59a6da18b30810a994283da3` completed successfully on 2026-12-21. It includes the MySQL 8.4 CI service, syntax checks, and automated tests (196 tests; 195 passed, one optional disposable-MySQL schema integration test skipped when no external test URL is configured; all executed tests passed).
+- `test/mysql-schema.test.js` asserts the 25 tables in the current MySQL draft. `test/mysql-schema-parity.test.js` additionally checks that every table declared in the PostgreSQL baseline is represented in the MySQL draft.
 - `server/index.js` is still the PostgreSQL runtime entry point and imports `pg`. It has no imports of the isolated MySQL route modules.
 - The entry point contains 1,505 lines and 158 KB of source. A route inventory shows the PostgreSQL implementation still owns authentication, developer API keys, services, orders, money requests, wallet, admin settings/actions, referrals, announcements/notifications, support, and supplier/webhook endpoints.
 - Isolated MySQL route modules currently exist for auth, profile/real ads, public services, orders, developer API, money requests/settings, admin users/services/settings/orders, support, referrals/growth, announcements/notifications, SMMCoder admin, Free Fire UID/catalogue, and FF webhook. Their existence and unit tests do not mean they are mounted in a running MySQL application.
