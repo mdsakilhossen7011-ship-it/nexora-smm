@@ -94,15 +94,24 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
       [auditId, userId, ticketId, JSON.stringify({ source: "postgres", binary: true, count: 8 })]
     );
 
+    // Reproduce the PostgreSQL runtime's startup DDL and seed sequence.
+    const serverSource = await fs.readFile(path.join(__dirname, "../server/index.js"), "utf8");
+    const startupStart = serverSource.indexOf("const port=Number(process.env.PORT||4000);");
+    const startupEnd = serverSource.indexOf("const server=app.listen", startupStart);
+    assert.ok(startupStart >= 0 && startupEnd > startupStart, "PostgreSQL startup DDL block must be detectable");
+    const startupBlock = serverSource.slice(startupStart, startupEnd);
+    const startupStatements = [...startupBlock.matchAll(/pool\\.query\\("([^"]+)"\\)/g)].map(match => match[1]);
+    assert.ok(startupStatements.length >= 25, "fixture should apply the PostgreSQL startup DDL and seed statements");
+    for (const statement of startupStatements) await source.query(statement);
+
     const sourceTableResult = await source.query(
       "SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY table_name"
     );
     const selectedTables = sourceTableResult.rows.map(row => row.table_name);
-    assert.ok(selectedTables.length >= 18, "fixture should cover every PostgreSQL baseline table");
+    assert.ok(selectedTables.length >= 25, "fixture should cover every PostgreSQL baseline and startup table");
     const dryRun = await runImport({
       sourceUrl: process.env.POSTGRES_TEST_URL,
       mysqlUrl: targetUrl,
-      tables: selectedTables,
       batchSize: 2
     });
     assert.equal(dryRun.mode, "dry-run");
