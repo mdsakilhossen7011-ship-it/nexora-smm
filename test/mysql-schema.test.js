@@ -162,6 +162,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       // Exercise registration, session persistence, login, and logout against MySQL.
       const email = "mysql-runtime-" + Date.now() + "@example.invalid";
       const username = "mysqlrt_" + Date.now().toString(36);
+      let registeredUserId = null;
       try {
         const registration = await fetch(base + "/api/auth/register", {
           method: "POST",
@@ -176,6 +177,7 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         assert.equal(registration.status, 201, "registration should create a MySQL user");
         const registered = await registration.json();
         assert.equal(registered.user.email, email);
+        registeredUserId = registered.user.id;
         const registrationCookie = (registration.headers.get("set-cookie") || "").split(";")[0];
         assert.match(registrationCookie, /^nexora_session=/);
 
@@ -232,6 +234,9 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
         });
         assert.equal(expired.status, 401, "logged-out MySQL session must no longer authenticate");
       } finally {
+        if (registeredUserId) {
+          await runtimePool.query("DELETE FROM support_tickets WHERE user_id=?", [registeredUserId]);
+        }
         await runtimePool.query("DELETE FROM users WHERE email=?", [email]);
       }
     } finally {
