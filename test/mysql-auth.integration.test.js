@@ -63,7 +63,10 @@ test("MySQL 8 auth/session helpers against real temporary tables", {
     await auth.createSession(client, created.id, "session-hash", new Date("2026-12-20T12:00:00.000Z"));
     const sessionUser = await auth.findLoginUser(client, "MEMBER@EXAMPLE.TEST");
     assert.equal(sessionUser.id, created.id);
+    const authenticated = await auth.findAuthenticatedUser(client, "session-hash");
+    assert.equal(authenticated.id, created.id);
     assert.equal(await auth.deleteSession(client, "session-hash"), 1);
+    assert.equal(await auth.findAuthenticatedUser(client, "session-hash"), null);
   } finally {
     await connection.end();
   }
