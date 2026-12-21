@@ -20,7 +20,7 @@ This is a source-level inventory, not a claim that runtime migration is complete
   - 16 aggregate `FILTER` clauses.
   - 6 PostgreSQL interval expressions.
   - 24 `FOR UPDATE` / `FOR SHARE` clauses.
-- A comparison of explicit startup `CREATE TABLE` statements against the draft MySQL schema found no missing startup-created table names. This does not prove full column, index, constraint, or runtime-query parity.
+- A comparison of the 18 tables in `database/schema.sql` plus the 16 distinct explicit startup `CREATE TABLE` statements in `server/index.js` against the draft found all 23 distinct PostgreSQL source table names represented in the MySQL draft. The draft also includes two migration-specific tables (`platform_currency_settings`, `currency_conversion_batches`). This is table-name coverage only; it does not prove full column, index, constraint, or runtime-query parity.
 - Fourteen startup `ALTER TABLE ADD COLUMN` operations were identified for parity review:
   - `money_requests.conversion_rate`
   - `money_requests.crypto_amount`
@@ -58,3 +58,6 @@ This is a source-level inventory, not a claim that runtime migration is complete
 - Commit `a5a965a2512ec880f663ca8a5b85f85405b50076` completed GitHub Actions run `50731691711` with conclusion `success`. This verifies the current syntax-check/test workflow, including the session-derived MySQL admin middleware registry test; it does not certify a complete MySQL runtime or production readiness.
 - The route registry still needs a deliberate runtime dependency composition step. Confirmed required inputs include: auth (`z`, `bcrypt`, token/hash helpers, cookie options); order creation (both supplier clients, Free Fire UID/provider/webhook helpers); order reads (supplier status request and both order sync handlers); developer API (hash helper, create-order handler, rate limiter); and the shared MySQL pool/auth/admin middleware. The current registry derives auth/admin and captures createOrder, but it does not yet build all supplier and synchronization dependencies.
 - The MySQL order-read and order-create modules explicitly reject startup when those supplier helpers are absent. Do not add a MySQL entry point that starts with no-op supplier stubs or bypasses those checks.
+
+- New FF Reseller provider module: `server/ff-reseller-provider.js`, with tests for bearer-authenticated requests, supplier rejection handling, UID validation, nested status parsing, and order-bound webhook tokens.
+- The registry now builds a resolved dependency context and has tests for default helpers and binding UID checks to an injected supplier client. Latest dependency-wiring commits are `ea766db`, `55082b9`, `78ef1fd`, `6eb5131`, `3f55071`, and `cedd6e6`; check their GitHub Actions runs before treating the newest changes as verified.
