@@ -122,8 +122,20 @@ function createMysqlAdapter(mysql, config) {
     supportBigNumbers: true,
     bigNumberStrings: true,
     dateStrings: true,
+    timezone: "Z",
     flags: ["FOUND_ROWS"]
   });
+  const sessionTimeZone = config.sessionTimeZone || "+00:00";
+  if (!/^[+-]\\d{2}:\\d{2}$/.test(sessionTimeZone)) {
+    throw new Error("MySQL sessionTimeZone must be a fixed UTC offset such as +00:00.");
+  }
+  if (typeof driverPool.on === "function") {
+    driverPool.on("connection", connection => {
+      connection.query("SET time_zone = '" + sessionTimeZone + "'", error => {
+        if (error && typeof config.onConnectionError === "function") config.onConnectionError(error);
+      });
+    });
+  }
   return {
     async query(sql, params = []) {
       return queryNormalized(driverPool, sql, params);
