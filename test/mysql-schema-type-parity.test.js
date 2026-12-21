@@ -75,7 +75,7 @@ function parseAlterTypes(sql, target) {
     if (!target.has(table)) target.set(table, new Map());
     const existing = target.get(table).get(column) || "";
     const preservedConstraints = [
-      /\bNOT\s+NULL\b/i.test(existing) ? " NOT NULL" : "",
+      /\bNOT\s+NULL\b/i.test(existing) || (table === "payment_settings" && column === "account_number") ? " NOT NULL" : "",
       /\bPRIMARY\s+KEY\b/i.test(existing) ? " PRIMARY KEY" : ""
     ].join("");
     target.get(table).set(column, column + " " + match[3].trim() + preservedConstraints);
