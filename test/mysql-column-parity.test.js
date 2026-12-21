@@ -106,16 +106,21 @@ test("MySQL draft includes every PostgreSQL baseline, startup, and migration col
     addAlterColumns(sql, expected);
   }
 
-  const mysqlSql = await fs.readFile(path.join(root, "database/schema.mysql.draft.sql"), "utf8");
-  const actual = new Map();
-  addCreateTableColumns(mysqlSql, actual);
-
+  const mysqlFiles = [
+    ["draft", path.join(root, "database/schema.mysql.draft.sql")],
+    ["applied migration", path.join(root, "database/migrations/mysql/20261221_initial_schema.sql")]
+  ];
   const missing = [];
-  for (const [table, columns] of expected) {
-    const mysqlColumns = actual.get(table) || new Set();
-    for (const column of columns) {
-      if (!mysqlColumns.has(column)) missing.push(table + "." + column);
+  for (const [label, file] of mysqlFiles) {
+    const mysqlSql = await fs.readFile(file, "utf8");
+    const actual = new Map();
+    addCreateTableColumns(mysqlSql, actual);
+    for (const [table, columns] of expected) {
+      const mysqlColumns = actual.get(table) || new Set();
+      for (const column of columns) {
+        if (!mysqlColumns.has(column)) missing.push(label + ": " + table + "." + column);
+      }
     }
   }
-  assert.deepEqual(missing, [], "MySQL draft is missing PostgreSQL runtime columns");
+  assert.deepEqual(missing, [], "MySQL draft or applied migration is missing PostgreSQL runtime columns");
 });
