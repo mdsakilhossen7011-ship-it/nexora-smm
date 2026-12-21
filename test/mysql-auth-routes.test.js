@@ -110,3 +110,17 @@ test("login and logout preserve the cookie/session API contract", async () => {
   assert.equal(logoutRes.clearedCookie, "nexora_session");
   assert.equal(logoutRes.headers["Cache-Control"], "no-store");
 });
+
+test("Google sign-in verifies identity before creating a MySQL session", async () => {
+  const { routes, calls } = setup();
+  const res = response();
+  await routes.get("POST /api/auth/google")({
+    body: { credential: "g".repeat(120) }
+  }, res, error => { throw error; });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.created, false);
+  assert.deepEqual(res.cookieValue, { name: "nexora_session", value: "raw-token" });
+  assert.ok(calls.includes("connect"));
+  assert.ok(calls.includes("commit"));
+});
