@@ -28,6 +28,18 @@ npm run db:mysql:migrate
 
 The versioned migration runner creates the initial schema and applies the startup backfill. It records checksums in `schema_migrations`; rerunning an unchanged migration is a no-op, while an edited applied migration is rejected.
 
+## Backup before import
+
+Before using the importer, create and verify a separate PostgreSQL dump from the source. On Termux or another trusted machine with PostgreSQL client tools:
+
+```bash
+pg_dump --format=custom --no-owner --no-acl "$SOURCE_DATABASE_URL" -f nexora-postgres-backup.dump
+pg_restore --list nexora-postgres-backup.dump
+sha256sum nexora-postgres-backup.dump
+```
+
+Keep the dump and checksum somewhere outside the Jinix database. Do not proceed if the dump command fails or the archive cannot be listed.
+
 ## PostgreSQL data import
 
 For the data import only, set `SOURCE_DATABASE_URL` to the existing PostgreSQL/Neon connection string. Keep it private; do not commit it or place it in the MySQL runtime's `DATABASE_URL`.
