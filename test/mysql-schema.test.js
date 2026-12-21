@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const mysql = require("mysql2/promise");
+const { createServer } = require("node:http");
 
 const uri = process.env.MYSQL_TEST_URL;
 
@@ -122,7 +123,46 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
     const [ffRows] = await connection.execute(
       "SELECT COUNT(*) AS total FROM services WHERE category='free_fire' AND LOWER(name) IN ('25 diamonds','50 diamonds','100 diamonds','210 diamonds','530 diamonds','1,060 diamonds')"
     );
+
     assert.equal(Number(ffRows[0].total), 6, "Free Fire package migration must be idempotent");
+
+    // Exercise the actual MySQL adapter and registered Express routes against
+    // the disposable MySQL 8 schema, not only a fake pool.
+    const { createMysqlAdapter } = require("../server/mysql-adapter");
+    const { createMysqlApp } = require("../server/mysql-runtime");
+    const runtimePool = createMysqlAdapter(mysql, { uri, connectionLimit: 2 });
+    const app = createMysqlApp({
+      pool: runtimePool,
+      env: {
+        NODE_ENV: "test",
+        SESSION_SECRET: "nexora-real-mysql-test-session-secret-32-chars-minimum",
+        APP_ORIGIN: "http://localhost"
+      },
+      logger: { error() {} }
+    });
+    const server = createServer(app);
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const base = "http://127.0.0.1:" + server.address().port;
+      for (const endpoint of [
+        "/api/health",
+        "/api/services",
+        "/api/public/recent-orders",
+        "/api/public/announcements",
+        "/api/public/notifications",
+        "/api/public/money-limits",
+        "/api/public/payment-settings",
+        "/api/platform-currency"
+      ]) {
+        const response = await fetch(base + endpoint);
+        assert.equal(response.status, 200, endpoint + " should work against real MySQL");
+        const body = await response.json();
+        assert.ok(body && typeof body === "object", endpoint + " should return JSON");
+      }
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+      await runtimePool.end();
+    }
   } finally {
     await connection.end();
   }
