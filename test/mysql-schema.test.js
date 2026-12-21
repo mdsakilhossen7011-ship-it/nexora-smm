@@ -213,6 +213,22 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       logger: { error: (...args) => runtimeErrors.push(args.map(value => value && (value.stack || value.message) || String(value)).join(" ")), info() {}, warn() {} },
       routeDependencies: {
         secret: "mysql-disposable-ff-webhook-secret",
+        googleClientId: "nexora-mysql-test-google-client",
+        fetchImpl: async url => {
+          assert.match(String(url), /oauth2\.googleapis\.com\/tokeninfo/);
+          return {
+            ok: true,
+            json: async () => ({
+              aud: "nexora-mysql-test-google-client",
+              iss: "https://accounts.google.com",
+              exp: String(Math.floor(Date.now() / 1000) + 3600),
+              email_verified: "true",
+              sub: "nexora-mysql-google-subject",
+              email: "google-runtime-" + Date.now() + "@example.invalid",
+              name: "Google Runtime Test"
+            })
+          };
+        },
         smmCoderRequest: async (action, payload) => {
           if (action !== "add") return { status: "Pending", remains: "0" };
           smmCoderAddCalls += 1;
@@ -248,7 +264,26 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
       let registeredUserId = null;
       let integrationServiceId = null;
       try {
-        const registration = await fetch(base + "/api/auth/register", {
+        const googleConfig = await fetch(base + "/api/auth/google-config");
+      assert.equal(googleConfig.status, 200);
+      assert.equal((await googleConfig.json()).clientId, "nexora-mysql-test-google-client");
+      const googleSignIn = await fetch(base + "/api/auth/google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential: "disposable-google-id-token" })
+      });
+      assert.equal(googleSignIn.status, 200, "Google identity verification should create a MySQL account");
+      const googleBody = await googleSignIn.json();
+      assert.match(googleBody.user.email, /^google-runtime-/);
+      const googleCookie = (googleSignIn.headers.get("set-cookie") || "").split(";")[0];
+      assert.match(googleCookie, /^nexora_session=/);
+      const googleProfile = await fetch(base + "/api/me", {
+        headers: { Cookie: googleCookie }
+      });
+      assert.equal(googleProfile.status, 200, "Google sign-in session should read its MySQL account");
+      const googleProfileBody = await googleProfile.json();
+      await runtimePool.query("DELETE FROM users WHERE email=?", [googleProfileBody.user.email]);
+      const registration = await fetch(base + "/api/auth/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
