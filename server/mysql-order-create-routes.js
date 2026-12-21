@@ -159,6 +159,9 @@ function registerMysqlOrderCreateRoutes(app, dependencies = {}) {
           if (isFF) charge = charge / 100n * 100n;
           chargeUsd = dualWrite ? bdtMinorToUsdMinor(charge, appliedRate) : null;
         }
+        if (charge <= 0n) {
+          return { response: [400, { error: "This service price is invalid. No balance was deducted." }] };
+        }
 
         const wallet = await lockBalanceAccount(client, "wallet", req.user.id, dualWrite);
         if (!wallet || BigInt(wallet.balance_minor) < charge
