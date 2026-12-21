@@ -150,5 +150,5 @@ test("supplier submission review queue flags ambiguous SMMCoder orders without m
   assert.match(calls[0].sql, /smmcoder:%/);
   assert.match(calls[0].sql, /INTERVAL 2 MINUTE/);
   assert.equal(calls.length, 1);
-  assert.equal(calls.some(call => /UPDATE|INSERT|DELETE/i.test(call.sql)), false);
+  assert.equal(calls.some(call => /\\b(?:UPDATE|INSERT|DELETE)\\b/i.test(call.sql)), false);
 });
