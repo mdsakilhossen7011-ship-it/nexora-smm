@@ -62,7 +62,7 @@ The following items above are now verified in disposable MySQL 8.4 CI and should
 Still not verified: every mutating financial/admin route, concurrent multi-request stress, live supplier network behavior and FF success/completion reconciliation, live Google token verification/credential configuration, remaining developer API actions, referral payouts, complete index/constraint/FK/collation parity across all tables, and restore from a real Neon export.
 ## Expanded MySQL integration coverage — 2026-12-21
 
-GitHub Actions run `50742511536` completed successfully: 240 tests passed, 0 failed, 0 skipped. Its disposable MySQL 8.4 integration scenario now exercises:
+GitHub Actions run `50742511536` completed successfully: 241 tests passed, 0 failed, 0 skipped. Its disposable MySQL 8.4 integration scenario now exercises:
 
 - Deposit submission does not credit the wallet until approval; duplicate transaction IDs are rejected; approval credits exactly once.
 - Withdrawal submission reserves commission balance; rejection restores it; duplicate review is blocked.
@@ -72,3 +72,10 @@ GitHub Actions run `50742511536` completed successfully: 240 tests passed, 0 fai
 - PostgreSQL-to-MySQL table/column coverage, type-family and nullability parity, selected defaults, InnoDB engines, required indexes, foreign keys/check constraints, referral-code uniqueness, and migration checksums are checked in CI.
 
 Remaining gaps are concurrent multi-request stress tests on a restored real dataset, FF Reseller success/completion and admin reconciliation edge cases, Google OAuth, live supplier sync edge cases, developer API end-to-end, referral payouts, and every remaining mutating admin endpoint.
+
+## Latest verification — 2026-12-21
+
+- GitHub Actions run `50744311236` on branch `mysql-migration` completed successfully against MySQL 8.4 and PostgreSQL 16: 241 tests passed, 0 failed, 0 skipped.
+- Added a real-MySQL concurrency test proving two simultaneous admin reviews serialize on the money-request row; the second reviewer sees the already-reviewed state after the first transaction commits.
+- Added a dedicated static schema-column parity check covering PostgreSQL baseline and startup declarations; the existing column, type/nullability, foreign-key, route-coverage, and real-MySQL schema tests remain green.
+- This is still not production-ready: the Neon project is currently over its quota and refuses SQL access (HTTP 402), no verified fresh NEXORA PostgreSQL export is available, and no separate NEXORA Jinix MySQL database has been created or restored. Live supplier and Google credential checks and broader mutating-route stress tests remain outstanding.
