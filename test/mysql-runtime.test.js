@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createServer } = require("node:http");
-const { createMysqlApp, createMysqlRuntime } = require("../server/mysql-runtime");
+const { createMysqlApp, createMysqlRuntime, cleanupExpiredSupportMessages } = require("../server/mysql-runtime");
 
 function fakePool() {
   const client = {
@@ -86,4 +86,18 @@ test("MySQL runtime protects admin pages and does not expose repository source f
 
   const home = await fetch(base + "/");
   assert.equal(home.status, 200);
+});
+
+
+test("MySQL runtime cleans expired support messages and cascaded attachments", async () => {
+  let statement = "";
+  const pool = {
+    query: async sql => {
+      statement = sql;
+      return { rows: [], rowCount: 3 };
+    }
+  };
+  assert.equal(await cleanupExpiredSupportMessages(pool), 3);
+  assert.match(statement, /DELETE FROM ticket_messages/);
+  assert.match(statement, /CURRENT_TIMESTAMP\(3\)\s*-\s*INTERVAL 1 HOUR/i);
 });
