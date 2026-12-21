@@ -7,6 +7,7 @@
 const { createRequireAdmin } = require("./mysql-auth");
 const smmCoder = require("./smmcoder");
 const orderSync = require("./mysql-order-sync");
+const ffProvider = require("./ff-reseller-provider");
 
 const routeModules = [
   ["./mysql-health-route", "registerMysqlHealthRoute"],
@@ -63,7 +64,11 @@ function registerMysqlRoutes(app, dependencies = {}) {
 
   const context = {
     ...dependencies,
-    smmCoderRequest: dependencies.smmCoderRequest || smmCoder.request
+    smmCoderRequest: dependencies.smmCoderRequest || smmCoder.request,
+    ffResellerRequest: dependencies.ffResellerRequest || ffProvider.ffResellerRequest,
+    checkFFResellerUid: dependencies.checkFFResellerUid || ffProvider.checkFFResellerUid,
+    ffProviderStatus: dependencies.ffProviderStatus || ffProvider.ffProviderStatus,
+    createFFWebhookToken: dependencies.createFFWebhookToken || ffProvider.createFFWebhookToken
   };
   const registered = [];
 
