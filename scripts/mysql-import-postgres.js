@@ -174,8 +174,11 @@ async function preflightSourceDuplicates(source, selectedTables) {
     },
     {
       table: "money_requests",
-      label: "duplicate normalized deposit transaction IDs",
-      sql: "SELECT COUNT(*)::text AS total FROM (SELECT LOWER(BTRIM(trx_id)) FROM money_requests WHERE request_type='deposit' AND NULLIF(BTRIM(trx_id),'') IS NOT NULL GROUP BY LOWER(BTRIM(trx_id)) HAVING COUNT(*)>1) d"
+      label: "duplicate case-insensitive deposit transaction IDs within the same payment method",
+      // Match PostgreSQL's existing unique index: (method, lower(trx_id))
+      // for deposit rows with a non-NULL trx_id. Different payment methods
+      // may legitimately reuse the same provider transaction reference.
+      sql: "SELECT COUNT(*)::text AS total FROM (SELECT method, LOWER(trx_id) FROM money_requests WHERE request_type='deposit' AND trx_id IS NOT NULL GROUP BY method, LOWER(trx_id) HAVING COUNT(*)>1) d"
     },
     {
       table: "sessions",
