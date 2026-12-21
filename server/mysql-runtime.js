@@ -236,7 +236,7 @@ function createMysqlRuntime({ env = process.env, logger = console } = {}) {
       ["20261221_startup_data_backfill.sql"]
     );
     if (!ready.rowCount) {
-      throw new Error("MySQL schema migrations are incomplete. Run npm run db:mysql:migrate -- apply before starting the runtime.");
+      throw new Error("MySQL schema migrations are incomplete. Run npm run db:mysql:migrate before starting the runtime.");
     }
     const runCleanup = () => cleanupExpiredSupportMessages(pool);
     runCleanup().catch(error => logger.error("Initial support message cleanup failed:", error));
