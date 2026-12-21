@@ -35,6 +35,14 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
       MYSQL_DATABASE_URL: targetUrl
     });
 
+    const operationalMarker = await mysql.createConnection(parseMysqlUrl(targetUrl).config);
+    try {
+      await operationalMarker.query("CREATE TABLE mysql_operational_marker (id INT PRIMARY KEY,note VARCHAR(80) NOT NULL) ENGINE=InnoDB");
+      await operationalMarker.query("INSERT INTO mysql_operational_marker(id,note) VALUES(1,'must survive application import')");
+    } finally {
+      await operationalMarker.end();
+    }
+
     await source.connect();
     const schemaSql = await fs.readFile(path.join(__dirname, "../database/schema.sql"), "utf8");
     await source.query(schemaSql);
@@ -215,6 +223,10 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
       const [currencyRows] = await verify.query("SELECT usd_to_bdt_rate FROM platform_currency_settings WHERE id=TRUE");
       assert.equal(currencyRows.length, 1);
       assert.equal(Number(currencyRows[0].usd_to_bdt_rate), 128, "USD/BDT platform rate should survive import");
+
+      assert.ok(applied.targetOnlyTablesRetained.includes("mysql_operational_marker"));
+      const [operationalRows] = await verify.query("SELECT note FROM mysql_operational_marker WHERE id=1");
+      assert.equal(operationalRows[0].note, "must survive application import");
 
       const [migrationRows] = await verify.query("SELECT COUNT(*) AS total FROM schema_migrations");
       assert.equal(Number(migrationRows[0].total), 2, "import must preserve the target migration ledger");
