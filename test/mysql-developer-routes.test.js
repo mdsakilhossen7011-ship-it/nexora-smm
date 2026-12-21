@@ -39,7 +39,7 @@ test("API key status never returns the secret and disables caching", async () =>
     assert.match(sql, /FROM user_api_keys/);
     assert.deepEqual(params, ["user-1"]);
     return { rows: [{ key_prefix: "nx_live_123456", created_at: "2026-01-01", last_used_at: null }], rowCount: 1 };
-  }};
+  }, async connect() { throw new Error("unused"); }};
   const handler = setup(pool).get("GET /api/developer/api-key").at(-1);
   const res = response();
   await handler({ user: { id: "user-1" } }, res, error => { throw error; });
@@ -58,7 +58,7 @@ test("API key rotation revokes old keys and writes the new hash and audit in one
     async rollback() { calls.push("ROLLBACK"); },
     release() { calls.push("RELEASE"); }
   };
-  const pool = { async connect() { return client; } };
+  const pool = { async query() { return { rows: [], rowCount: 0 }; }, async connect() { return client; } };
   const handler = setup(pool).get("POST /api/developer/api-key").at(-1);
   const res = response();
   await handler({ user: { id: "user-1" } }, res, error => { throw error; });
@@ -83,7 +83,7 @@ test("API key revoke is transactional and does not return key material", async (
     async rollback() { calls.push("ROLLBACK"); },
     release() { calls.push("RELEASE"); }
   };
-  const handler = setup({ async connect() { return client; } }).get("DELETE /api/developer/api-key").at(-1);
+  const handler = setup({ async query() { return { rows: [], rowCount: 0 }; }, async connect() { return client; } }).get("DELETE /api/developer/api-key").at(-1);
   const res = response();
   await handler({ user: { id: "user-1" } }, res, error => { throw error; });
   assert.deepEqual(res.body, { ok: true });
