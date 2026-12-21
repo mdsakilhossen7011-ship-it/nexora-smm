@@ -21,7 +21,8 @@ test("MySQL 8 wallet primitives preserve atomic BDT/USD balances", {
     database: decodeURIComponent(parsed.pathname.slice(1)),
     supportBigNumbers: true,
     bigNumberStrings: true,
-    decimalNumbers: false
+    decimalNumbers: false,
+    allowPublicKeyRetrieval: true
   });
   const client = {
     async query(sql, params = []) {
