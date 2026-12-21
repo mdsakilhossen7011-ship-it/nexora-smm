@@ -55,3 +55,28 @@ Do not switch the application to MySQL in one global replacement. Convert and te
 ## Safety boundary
 
 The production Render app, Neon database, and default branch must remain unchanged until all acceptance tests pass and the user explicitly approves a cutover. This plan does not authorize deployment, data deletion, live schema changes, or a merge.
+
+
+## Progress update — 2026-12-21
+
+The original status paragraph above is historical and must not be read as the current branch status. Since that review, the `mysql-migration` branch has gained isolated, MySQL-specific route modules and focused tests for authentication/session handling, order placement and synchronization, wallet/money requests, public services, customer/admin orders, admin users/services/settings, referrals, support, content, developer activity, real-ads, FF reconciliation, admin money-request reads, and currency preview.
+
+Recent GitHub Actions runs for the following changes completed successfully:
+- `79aa9d64` — admin money-request list query fix.
+- `6b7ccd47` — public platform-currency endpoint tests.
+- `584368c8` — public platform-currency endpoint.
+- `622516ab` — admin platform-currency preview route.
+- `8923ae42` — currency preview route tests.
+
+These modules remain isolated: they are not registered in the production PostgreSQL app, and passing mocked/unit tests is not proof of real MySQL server compatibility. The app entry point still imports `pg` and uses PostgreSQL. No NEXORA Jinix MySQL database has been created or connected, and no verified Neon export is available.
+
+### Updated immediate gates
+
+1. Continue converting and testing the remaining PostgreSQL-only endpoints (including provider/admin utilities and Free Fire UID/catalogue flows) as isolated MySQL modules.
+2. Finish a route-registration plan and replace the PostgreSQL startup DDL/seed chain with versioned, repeat-safe MySQL migrations.
+3. Verify every schema column, index, constraint, seed, and backfill against the actual PostgreSQL runtime behavior.
+4. Obtain and verify a fresh NEXORA PostgreSQL dump; the previous Neon API attempt returned HTTP 402/quota exceeded.
+5. Provision a separate Jinix MySQL database for NEXORA and run schema + full integration tests there. Do not use Amanzo's PostgreSQL database.
+6. Compare imported data and run complete account, wallet, order, provider, admin, support, and attachment smoke tests before requesting cutover approval.
+
+The original safety boundary remains unchanged: do not merge, deploy, change Render environment variables, modify live databases, or switch users until all gates pass and the user explicitly approves.
