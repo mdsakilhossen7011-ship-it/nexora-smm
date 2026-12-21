@@ -8,6 +8,7 @@ const { createRequireAdmin } = require("./mysql-auth");
 const smmCoder = require("./smmcoder");
 const orderSync = require("./mysql-order-sync");
 const ffProvider = require("./ff-reseller-provider");
+const expressRateLimit = require("express-rate-limit");
 
 const routeModules = [
   ["./mysql-health-route", "registerMysqlHealthRoute"],
@@ -68,7 +69,12 @@ function registerMysqlRoutes(app, dependencies = {}) {
     ffResellerRequest: dependencies.ffResellerRequest || ffProvider.ffResellerRequest,
     checkFFResellerUid: dependencies.checkFFResellerUid || ffProvider.checkFFResellerUid,
     ffProviderStatus: dependencies.ffProviderStatus || ffProvider.ffProviderStatus,
-    createFFWebhookToken: dependencies.createFFWebhookToken || ffProvider.createFFWebhookToken
+    createFFWebhookToken: dependencies.createFFWebhookToken || ffProvider.createFFWebhookToken,
+    rateLimit: dependencies.rateLimit || expressRateLimit,
+    rateLimiter: dependencies.rateLimiter || expressRateLimit({
+      windowMs: 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false,
+      message: { error: "Too many supplier webhook requests. Try again later." }
+    })
   };
   const registered = [];
 
