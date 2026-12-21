@@ -36,6 +36,7 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
     await source.connect();
     const schemaSql = await fs.readFile(path.join(__dirname, "../database/schema.sql"), "utf8");
     await source.query(schemaSql);
+    await source.query("INSERT INTO currency_settings(id,usd_to_bdt_rate) VALUES(TRUE,128) ON CONFLICT(id) DO NOTHING");
     const migrationDirectory = path.join(__dirname, "../database/migrations");
     const migrationFiles = (await fs.readdir(migrationDirectory)).filter(name => name.endsWith(".sql")).sort();
     for (const migrationFile of migrationFiles) {
