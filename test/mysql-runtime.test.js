@@ -5,6 +5,10 @@ const assert = require("node:assert/strict");
 const { createServer } = require("node:http");
 const { createMysqlApp, createMysqlRuntime, cleanupExpiredSupportMessages } = require("../server/mysql-runtime");
 
+function fakeClient() {
+  return { query: async () => ({ rows: [], rowCount: 0 }), begin: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {} };
+}
+
 function fakePool() {
   const client = {
     query: async () => ({ rows: [], rowCount: 0 }),
@@ -112,6 +116,7 @@ test("MySQL runtime refuses to start background jobs before versioned migrations
       calls.push(sql);
       return { rows: [], rowCount: 0 };
     },
+    connect: async () => fakeClient(),
     end: async () => { ended = true; }
   };
   const runtime = createMysqlRuntime({
@@ -144,6 +149,7 @@ test("MySQL runtime starts cleanup only after the startup migration is recorded"
       }
       return { rows: [], rowCount: 0 };
     },
+    connect: async () => fakeClient(),
     end: async () => { ended = true; }
   };
   const runtime = createMysqlRuntime({
@@ -183,6 +189,7 @@ test("MySQL runtime starts recurring cleanup only after startup backfill is reco
       }
       return { rows: [], rowCount: 0 };
     },
+    connect: async () => fakeClient(),
     end: async () => {}
   };
   const runtime = createMysqlRuntime({
