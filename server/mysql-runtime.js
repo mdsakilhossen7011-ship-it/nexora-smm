@@ -216,15 +216,30 @@ function createMysqlApp({ pool, env = process.env, logger = console, routeDepend
   return app;
 }
 
+async function cleanupExpiredSupportMessages(pool) {
+  const result = await pool.query(
+    "DELETE FROM ticket_messages WHERE created_at <= CURRENT_TIMESTAMP(3) - INTERVAL 1 HOUR"
+  );
+  return result.rowCount;
+}
+
 function createMysqlRuntime({ env = process.env, logger = console } = {}) {
   const uri = env.MYSQL_DATABASE_URL || env.MYSQL_URL;
   if (!uri) throw new Error("MYSQL_DATABASE_URL is required; PostgreSQL DATABASE_URL is not used by this runtime.");
   const pool = createMysqlAdapter(mysql, { uri, connectionLimit: env.MYSQL_CONNECTION_LIMIT || 5 });
   const app = createMysqlApp({ pool, env, logger });
+  const runCleanup = () => cleanupExpiredSupportMessages(pool)
+    .catch(error => logger.error("Scheduled support message cleanup failed:", error));
+  runCleanup().catch(error => logger.error("Initial support message cleanup failed:", error));
+  const cleanupTimer = setInterval(runCleanup, 30 * 1000);
+  cleanupTimer.unref?.();
   return {
     app,
     pool,
-    async close() { await pool.end(); }
+    async close() {
+      clearInterval(cleanupTimer);
+      await pool.end();
+    }
   };
 }
 
@@ -240,4 +255,4 @@ if (require.main === module) {
   process.once("SIGINT", shutdown);
 }
 
-module.exports = { createMysqlApp, createMysqlRuntime };
+module.exports = { createMysqlApp, createMysqlRuntime, cleanupExpiredSupportMessages };
