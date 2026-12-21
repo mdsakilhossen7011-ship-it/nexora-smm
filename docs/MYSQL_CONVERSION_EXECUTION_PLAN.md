@@ -90,3 +90,13 @@ Additional isolated MySQL conversion work:
 - `registerMysqlOrderCreateRoutes` now returns its reusable `createOrder` handler as well as registering `POST /api/orders`, so the developer API can share the same transactional order/supplier/refund logic instead of duplicating it.
 
 The developer API and reusable order-handler tests are committed on `mysql-migration`; their latest GitHub Actions checks were still running at the time of this update. These endpoints remain isolated and are not wired into the app entry point. No MySQL production cutover has occurred.
+
+
+## Progress update — 2026-12-21 (provider callbacks and sync)
+
+- The developer API (`/api/v2`) and shared MySQL order handler checks subsequently completed successfully.
+- Added `server/mysql-ff-webhook-route.js` and focused tests. The isolated callback route validates the HMAC token with a timing-safe comparison, checks the order belongs to a supported FF Reseller UID package, records bounded callback payloads, waits for customer confirmation on successful delivery, and delegates failed-order refunds to the shared transactional/idempotent refund handler.
+- Added `server/mysql-smmcoder-admin-routes.js` and focused tests for the admin supplier status and catalogue sync endpoints. New services remain disabled; existing services retain their enabled status and customer-specific fields while supplier price fields refresh; missing supplier services are not disabled or deleted.
+- CI checks for the FF webhook route, SMMCoder admin routes, and their tests were queued/running at the time of this note. Do not mark them complete until GitHub Actions reports success.
+
+These are isolated modules only. They are not wired into `server/index.js`; the live application and production database remain PostgreSQL.
