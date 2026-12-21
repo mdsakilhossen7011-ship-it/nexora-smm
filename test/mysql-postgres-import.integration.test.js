@@ -10,6 +10,7 @@ const { Client } = require("pg");
 const mysql = require("mysql2/promise");
 const { parseMysqlUrl, runImport } = require("../scripts/mysql-import-postgres");
 const { createMysqlApp } = require("../server/mysql-runtime");
+const { createMysqlAdapter } = require("../server/mysql-adapter");
 const { run: runMysqlMigrations } = require("../scripts/mysql-migrate");
 
 test("PostgreSQL export imports users, support binary, JSONB, and foreign keys into MySQL", {
@@ -185,7 +186,7 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
 
       assert.deepEqual(applied.financialTotalsVerified, ["wallet_accounts","commission_accounts","wallet_ledger","orders","money_requests","services","support_attachments"]);
 
-      const importedPool = mysql.createPool(parseMysqlUrl(targetUrl).config);
+      const importedPool = createMysqlAdapter(mysql, { uri: targetUrl });
       const app = createMysqlApp({
         pool: importedPool,
         env: {
