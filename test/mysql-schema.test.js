@@ -50,10 +50,12 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
     }
 
     const expectedTables = [
-      "users", "sessions", "wallet_accounts", "commission_accounts",
-      "wallet_ledger", "services", "orders", "money_requests",
-      "support_tickets", "ticket_messages", "support_attachments",
-      "site_settings", "payment_settings", "notifications",
+      "users", "sessions", "referral_settings", "wallet_accounts",
+      "commission_accounts", "wallet_ledger", "services", "orders",
+      "money_requests", "support_tickets", "ticket_messages",
+      "support_attachments", "announcements", "audit_logs",
+      "currency_settings", "crypto_payment_settings", "money_request_settings",
+      "user_api_keys", "site_settings", "payment_settings", "notifications",
       "ff_reseller_webhook_events", "real_ads_orders",
       "platform_currency_settings", "currency_conversion_batches"
     ];
