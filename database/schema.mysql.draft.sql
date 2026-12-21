@@ -193,7 +193,7 @@ CREATE TABLE IF NOT EXISTS ticket_messages (
   id CHAR(36) PRIMARY KEY,
   ticket_id CHAR(36) NOT NULL,
   sender_id CHAR(36) NOT NULL,
-  message TEXT NOT NULL,
+  message TEXT NOT NULL DEFAULT (''),
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   INDEX ticket_messages_ticket_date_idx(ticket_id, created_at),
   INDEX ticket_messages_created_at_idx(created_at),
@@ -230,7 +230,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   action VARCHAR(100) NOT NULL,
   entity_type VARCHAR(60) NOT NULL,
   entity_id CHAR(36),
-  details JSON NOT NULL,
+  details JSON NOT NULL DEFAULT ('{}'),
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT audit_logs_actor_fk FOREIGN KEY (actor_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -323,7 +323,7 @@ CREATE TABLE IF NOT EXISTS ff_reseller_webhook_events (
   order_id CHAR(36) NOT NULL,
   provider_order_id VARCHAR(120) NOT NULL,
   status VARCHAR(40) NOT NULL,
-  payload JSON NOT NULL,
+  payload JSON NOT NULL DEFAULT ('{}'),
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   INDEX ff_reseller_webhook_events_order_date_idx(order_id,created_at),
   CONSTRAINT ff_reseller_webhook_events_order_fk FOREIGN KEY(order_id) REFERENCES orders(id) ON DELETE CASCADE
