@@ -534,6 +534,45 @@ test("MySQL 8 draft schema: applies cleanly to an empty disposable database", {
 
         // Promote only this disposable test account and exercise admin reads.
         await runtimePool.query("UPDATE users SET role='admin' WHERE id=?", [registered.user.id]);
+
+        // Exercise the administrator's pending-order cancellation/refund path.
+        const adminCancelOrderId = require("node:crypto").randomUUID();
+        await runtimePool.query(
+          "INSERT INTO orders(id,user_id,service_id,target,quantity,charge_minor,status) VALUES(?,?,?,?,?,'300','pending')",
+          [adminCancelOrderId, registered.user.id, integrationServiceId, "https://example.invalid/admin-cancel", 10]
+        );
+        await runtimePool.query(
+          "UPDATE wallet_accounts SET balance_minor=balance_minor-300,total_spent_minor=total_spent_minor+300 WHERE user_id=?",
+          [registered.user.id]
+        );
+        await runtimePool.query(
+          "INSERT INTO wallet_ledger(id,user_id,amount_minor,entry_type,reference_id,note) VALUES(?,?,?,'order_charge',?,'Admin cancellation integration charge')",
+          [require("node:crypto").randomUUID(), registered.user.id, "-300", adminCancelOrderId]
+        );
+        const adminCancel = await fetch(base + "/api/admin/orders/" + adminCancelOrderId + "/cancel-refund", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: registrationCookie },
+          body: JSON.stringify({ reason: "Disposable MySQL admin cancellation test" })
+        });
+        assert.equal(adminCancel.status, 200);
+        assert.equal((await adminCancel.json()).status, "refunded");
+        let adminCancelBalance = await runtimePool.query(
+          "SELECT balance_minor FROM wallet_accounts WHERE user_id=?",
+          [registered.user.id]
+        );
+        assert.equal(String(adminCancelBalance.rows[0].balance_minor), "1400", "admin cancellation must restore the order charge");
+        const duplicateAdminCancel = await fetch(base + "/api/admin/orders/" + adminCancelOrderId + "/cancel-refund", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: registrationCookie },
+          body: JSON.stringify({ reason: "Attempt duplicate refund" })
+        });
+        assert.equal(duplicateAdminCancel.status, 409, "admin must not refund an already-final order twice");
+        adminCancelBalance = await runtimePool.query(
+          "SELECT balance_minor FROM wallet_accounts WHERE user_id=?",
+          [registered.user.id]
+        );
+        assert.equal(String(adminCancelBalance.rows[0].balance_minor), "1400");
+
         for (const endpoint of [
           "/api/admin/users",
           "/api/admin/services",
