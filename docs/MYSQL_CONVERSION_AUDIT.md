@@ -53,3 +53,8 @@ This is a source-level inventory, not a claim that runtime migration is complete
 - The current MySQL draft has 25 `CREATE TABLE IF NOT EXISTS` definitions, but it is not yet an approved complete production schema.
 - The MySQL migration runner applies only date-prefixed files in `database/migrations/mysql`; the draft schema is deliberately excluded.
 - No Jinix database import, production environment change, DNS change, or production deployment is authorized by this audit.
+## Latest branch verification (2026-12-21)
+
+- Commit `a5a965a2512ec880f663ca8a5b85f85405b50076` completed GitHub Actions run `50731691711` with conclusion `success`. This verifies the current syntax-check/test workflow, including the session-derived MySQL admin middleware registry test; it does not certify a complete MySQL runtime or production readiness.
+- The route registry still needs a deliberate runtime dependency composition step. Confirmed required inputs include: auth (`z`, `bcrypt`, token/hash helpers, cookie options); order creation (both supplier clients, Free Fire UID/provider/webhook helpers); order reads (supplier status request and both order sync handlers); developer API (hash helper, create-order handler, rate limiter); and the shared MySQL pool/auth/admin middleware. The current registry derives auth/admin and captures createOrder, but it does not yet build all supplier and synchronization dependencies.
+- The MySQL order-read and order-create modules explicitly reject startup when those supplier helpers are absent. Do not add a MySQL entry point that starts with no-op supplier stubs or bypasses those checks.
