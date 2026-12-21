@@ -275,7 +275,7 @@ test("PostgreSQL export imports users, support binary, JSONB, and foreign keys i
       assert.equal(operationalRows[0].note, "must survive application import");
 
       const [migrationRows] = await verify.query("SELECT COUNT(*) AS total FROM schema_migrations");
-      assert.equal(Number(migrationRows[0].total), 2, "import must preserve the target migration ledger");
+      assert.equal(Number(migrationRows[0].total), 3, "import must preserve all target migration ledger entries");
     } finally {
       await verify.end();
     }
