@@ -49,7 +49,7 @@ test("withdrawal reserves commission balance atomically in dual-write mode", asy
   assert.equal(debit.params[2], "user-1");
 });
 
-test("legacy BDT withdrawal does not reserve commission balance", async () => {
+test("legacy BDT withdrawal reserves commission balance without USD debit", async () => {
   const pool = fakePool((sql) => {
     if (sql.includes("SELECT migration_state FROM platform_currency_settings")) return { rows: [{ migration_state: "prepared" }], rowCount: 1 };
     if (sql.includes("SELECT migration_state,usd_to_bdt_rate FROM platform_currency_settings")) return { rows: [{ migration_state: "prepared", usd_to_bdt_rate: "128.0000" }], rowCount: 1 };
@@ -59,7 +59,10 @@ test("legacy BDT withdrawal does not reserve commission balance", async () => {
   });
   const request = await service.submitWithdrawal(pool, { userId: "user-bdt", method: "bkash", amountMinor: "10000", accountNumber: "01700000000", minimumWithdrawalMinor: "5000" });
   assert.equal(request.id, "request-bdt");
-  assert.equal(pool.calls.some(x => x.sql.startsWith("UPDATE commission_accounts")), false);
+  const debit = pool.calls.find(x => x.sql.startsWith("UPDATE commission_accounts SET balance_minor=balance_minor+?"));
+  assert.ok(debit, "legacy BDT balance must be reserved");
+  assert.equal(debit.params[0], "-10000");
+  assert.equal(debit.params[1], "user-bdt");
   assert.deepEqual(pool.tx, ["begin", "commit", "release"]);
 });
 
