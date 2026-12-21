@@ -397,5 +397,19 @@ ALTER TABLE money_requests
   ADD COLUMN debited_usd_minor BIGINT NULL,
   ADD COLUMN usd_to_bdt_rate_applied DECIMAL(12,4) NULL;
 
+-- Required singleton defaults for money routes and financial-account initialization.
+-- Explicit INSERT IGNORE keeps this seed safe to rerun without overwriting admin settings.
+INSERT IGNORE INTO platform_currency_settings
+  (id,wallet_currency,target_currency,usd_to_bdt_rate,migration_state)
+VALUES (TRUE,'BDT','USD',128.0000,'prepared');
+
+INSERT IGNORE INTO money_request_settings
+  (id,minimum_deposit_bdt,minimum_withdrawal_bdt)
+VALUES (TRUE,100,100);
+
+INSERT IGNORE INTO crypto_payment_settings
+  (id,bep20_address,binance_pay_id,usdt_bdt_rate)
+VALUES (TRUE,'','',0);
+
 -- END OF DRAFT. This file is not yet safe to apply: application SQL conversion,
 -- all table/column parity checks, runtime tests, and a full data migration remain.
