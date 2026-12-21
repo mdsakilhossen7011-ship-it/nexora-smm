@@ -152,6 +152,8 @@ function registerMysqlRoutes(app, dependencies = {}) {
     register(app, context);
     registered.push(exportName);
   }
+  app.locals.mysqlRequireAuth = context.requireAuth;
+  app.locals.mysqlRequireAdmin = context.requireAdmin;
   return registered;
 }
 
