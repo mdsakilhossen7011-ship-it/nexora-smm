@@ -48,12 +48,16 @@ app.use(async (req,res,next)=>{
   const raw=req.headers.authorization?.startsWith("Bearer ")?req.headers.authorization.slice(7):req.headers["x-session-token"]||req.headers.cookie?.split(";").map(v=>v.trim()).find(v=>v.startsWith("nexora_session="))?.slice("nexora_session=".length);
   let isAdmin=false;
   if(raw){const admin=await pool.query("SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW() AND u.role='admin' AND u.status='active' LIMIT 1",[hashToken(decodeURIComponent(raw))]);isAdmin=admin.rowCount>0;}
-  // An administrator may keep using only the admin interface and its protected APIs.
-  // Do not exempt the public homepage/customer pages just because the same browser is logged in as admin.
+  // Keep the maintenance screen for customers, but let an administrator reach the login page.
+  // During maintenance, the homepage is served only as a login shell; its customer APIs remain blocked.
+  const adminLogin = req.path==="/api/auth/login" && typeof req.body?.login==="string"
+    ? (await pool.query("SELECT 1 FROM users WHERE (lower(email)=lower($1) OR lower(username)=lower($1)) AND role='admin' AND status='active' LIMIT 1",[req.body.login])).rowCount>0
+    : false;
+  if(req.path==="/"||req.path==="/styles.css"||req.path==="/app.js"||req.path==="/ui-icons.css"||req.path==="/ui-icons.js"||req.path==="/admin.css"||req.path==="/admin.js"||adminLogin)return next();
+  // An authenticated administrator may use the protected admin interface and its APIs.
   if(isAdmin&&(
-   req.path==="/admin.html"||req.path==="/admin.css"||req.path==="/admin.js"||
+   req.path==="/admin.html"||req.path==="/api/me"||
    req.path==="/support-admin"||req.path==="/support-admin.html"||req.path==="/support-admin.css"||req.path==="/support-admin.js"||
-   req.path==="/styles.css"||req.path==="/ui-icons.css"||req.path==="/ui-icons.js"||
    req.path.startsWith("/api/admin/")||req.path.startsWith("/api/support/")
   ))return next();
   res.set("Cache-Control","no-store");
